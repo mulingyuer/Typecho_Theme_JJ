@@ -4,12 +4,12 @@
     <div class="comment-form-body">
       <div class="comment-form-avatar">
         <?php if ($this->user->hasLogin()): ?>
-          <?php $this->author->gravatar();?>
+          <img loading="lazy" decoding="async" src="<?php echo \Typecho\Common::gravatarUrl($this->author->mail, 40, 'X', null, $this->request->isSecure()); ?>" alt="<?php echo htmlspecialchars($this->author->screenName); ?>" width="40" height="40" />
         <?php else: ?>
-          <?php $email = $this->remember('mail', true);if (!empty($email)): ?>
-            <img src="<?php echo \Typecho\Common::gravatarUrl($email, 80); ?>">
+          <?php $email = $this->remember('mail', true); if (!empty($email)): ?>
+            <img loading="lazy" decoding="async" src="<?php echo \Typecho\Common::gravatarUrl($email, 80); ?>" alt="评论头像" width="80" height="80" />
           <?php else: ?>
-            <img src="<?php $this->options->themeUrl('/images/comment/default_avatar.svg');?>">
+            <img loading="lazy" decoding="async" src="<?php $this->options->themeUrl('/images/comment/default_avatar.svg');?>" alt="默认头像" width="40" height="40" />
           <?php endif;?>
         <?php endif;?>
       </div>

@@ -46,6 +46,23 @@ echo preg_replace('/^\s*<link\s+rel=["\']canonical["\'][^>]*>\s*/i', '', $typech
 <meta name="twitter:image" content="<?php echo headEscape($headImage); ?>">
 <meta name="twitter:url" content="<?php echo headEscape($headUrl); ?>">
 
+<?php
+// 头像源预连接：只取 scheme + host，不拼接 /avatar/ 路径。
+// 图片请求是 no-cors，不能加 crossorigin，否则连接无法被普通 <img> 复用。
+$gravatarPrefix = getGravatarPrefix();
+$gravatarScheme = parse_url($gravatarPrefix, PHP_URL_SCHEME);
+$gravatarHost = parse_url($gravatarPrefix, PHP_URL_HOST);
+if (
+    is_string($gravatarScheme) && is_string($gravatarHost) && $gravatarHost !== '' &&
+    in_array(strtolower($gravatarScheme), ['http', 'https'], true)
+):
+    $gravatarOrigin = strtolower($gravatarScheme) . '://' . $gravatarHost;
+?>
+<!-- 头像源预连接 -->
+<link rel="preconnect" href="<?php echo headEscape($gravatarOrigin); ?>" />
+<link rel="dns-prefetch" href="<?php echo headEscape($gravatarOrigin); ?>" />
+<?php endif; ?>
+
 <!-- config -->
 <meta name="theme-config" data-pagination-type="<?php echo headEscape($this->options->paginationType); ?>" data-notification-pagination-type="<?php echo headEscape($this->options->notificationPaginationType); ?>" data-theme-path="<?php echo headEscape(themeResourceUrl()); ?>">
 

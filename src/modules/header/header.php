@@ -66,13 +66,13 @@
         <?php else: ?>
         <div class="header-menu-wrap">
           <div class="header-avatar">
-            <?php $this->author->gravatar(80);?>
+            <img loading="lazy" decoding="async" src="<?php echo \Typecho\Common::gravatarUrl($this->author->mail, 80, 'X', null, $this->request->isSecure()); ?>" alt="<?php echo htmlspecialchars($this->author->screenName); ?>" width="80" height="80" />
           </div>
           <div class="header-menu-body">
             <div class="header-menu-head">
               <div class="header-menu-avatar">
                 <a href="http://cn.gravatar.org/" target="_blank" title="修改头像">
-                  <?php $this->author->gravatar(100);?>
+                  <img loading="lazy" decoding="async" src="<?php echo \Typecho\Common::gravatarUrl($this->author->mail, 100, 'X', null, $this->request->isSecure()); ?>" alt="<?php echo htmlspecialchars($this->author->screenName); ?>" width="100" height="100" />
                 </a>
               </div>
               <div class="header-menu-username"><?php $this->author();?></div>

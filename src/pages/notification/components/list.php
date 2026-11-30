@@ -25,7 +25,7 @@ $commentList = $pagedComments['list'];
         <?php $other = getIdPosts($comment['cid']);?>
         <div class="notification-list-item">
           <div class="notification-list-item-avatar">
-            <img src="<?php echo \Typecho\Common::gravatarUrl($comment['mail'], 40); ?>" alt="<?php echo htmlspecialchars($comment['author']); ?>">
+            <img loading="lazy" decoding="async" src="<?php echo \Typecho\Common::gravatarUrl($comment['mail'], 40); ?>" alt="<?php echo htmlspecialchars($comment['author']); ?>">
           </div>
           <div class="notification-list-item-content">
             <div class="notification-list-item-title"><strong><?php echo htmlspecialchars($comment['author']); ?></strong> 回复了你的 <a class="notification-list-item-link" href="<?php echo $other['permalink']; ?>" target="_blank" title="<?php echo $other['permalink']; ?>"><?php echo $other['title']; ?></a></div>
