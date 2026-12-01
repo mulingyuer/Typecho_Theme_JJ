@@ -1,6 +1,20 @@
 <div class="article-tool">
   <div class="article-tool-content">
-    <div class="article-tool-item badge article-like-btn immersion-hide<?php if ( ! empty(getLikeCount($this))) {echo ' active';}?>" badge="<?php echo getLikeCount($this); ?>" title="点赞">
+    <?php
+    $jjLikeCid = intval($this->cid);
+    $jjLikeCount = intval(getLikeCount($this));
+    $jjLikeActive = jjLikeHasLiked($jjLikeCid);
+    ?>
+    <div
+      class="article-tool-item badge article-like-btn immersion-hide<?php echo $jjLikeActive ? ' active' : ''; ?>"
+      badge="<?php echo $jjLikeCount; ?>"
+      title="点赞"
+      role="button"
+      tabindex="0"
+      aria-pressed="<?php echo $jjLikeActive ? 'true' : 'false'; ?>"
+      data-liked="<?php echo $jjLikeActive ? '1' : '0'; ?>"
+      data-count="<?php echo $jjLikeCount; ?>"
+    >
       <i class="jj-icon jj-icon-like-fill article-tool-item-icon"></i>
     </div>
     <a class="article-tool-item badge immersion-hide" href="#comments" target="_self" badge="<?php $this->commentsNum(_t('0'), _t('1'), _t('%d '));?>" title="评论">

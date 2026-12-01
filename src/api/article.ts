@@ -34,13 +34,9 @@ export function getArticleList(url: string) {
  * @Author: mulingyuer
  */
 export function postLike(url: string) {
-	// 写操作不开重试，避免重复提交导致计数错乱
+	// 写操作不开重试，避免重复提交导致计数错乱；服务端固定执行 likes + 1，不再传 operate/field/value
 	return request<LikeResult>({
 		url: `${url}?themeAction=promo`,
-		method: "POST",
-		params: {
-			operate: "inc", //操作类型 inc 增加 dec 减少
-			field: "likes" //操作字段
-		}
+		method: "POST"
 	});
 }

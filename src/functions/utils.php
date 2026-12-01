@@ -215,7 +215,59 @@ function getLikeCount($that)
 }
 
 /**
+ * @description: 读取当前浏览器已点赞文章的 cid 列表（Cookie 只保留最近 100 条）
+ * @return array<int>
+ */
+function jjLikeRecords()
+{
+    $records = Typecho_Cookie::get('__jj_likes');
+    if (empty($records) || !is_string($records)) {
+        return array();
+    }
+
+    $cids = array();
+    foreach (explode(',', $records) as $cid) {
+        $cid = intval($cid);
+        if ($cid > 0) {
+            $cids[] = $cid;
+        }
+    }
+
+    return array_slice($cids, -100);
+}
+
+/**
+ * @description: 当前浏览器是否已点赞过该内容
+ * @param int $cid
+ * @return bool
+ */
+function jjLikeHasLiked($cid)
+{
+    return in_array(intval($cid), jjLikeRecords(), true);
+}
+
+/**
+ * @description: 记录本次点赞的 cid，只保留最近 100 条
+ * @param int $cid
+ * @return void
+ */
+function jjLikeRemember($cid)
+{
+    $cid = intval($cid);
+    $cids = jjLikeRecords();
+    $cids = array_filter($cids, function ($item) use ($cid) {
+        return $item !== $cid;
+    });
+    $cids[] = $cid;
+
+    Typecho_Cookie::set('__jj_likes', implode(',', array_slice($cids, -100)));
+}
+
+/**
  * Post Action AJAX接口 点赞接口
+ *
+ * 固定只执行 likes + 1，忽略客户端传入的 operate / field / value。
+ * Widget_Archive 没有 setField()，写入必须走 Typecho_Db 构造器。
  *
  * @param Widget_Archive $widget
  * @return void
@@ -223,55 +275,73 @@ function getLikeCount($that)
  */
 function promo($widget)
 {
+    if (!($widget instanceof Widget_Archive) || empty($widget->cid) || $widget->status !== 'publish') {
+        $widget->response->throwJson(array('status' => 0, 'msg' => _t('点赞失败')));
+    }
 
-    $user = $widget->widget('Widget_User');
-    $db = Typecho_Db::get();
+    $cid = intval($widget->cid);
     $fields = parseFields($widget->fields);
-    $allowOperates = array('get', 'set', 'inc', 'dec'); // 这里可以扩展操作，建议屏蔽get/set
-    $allowFields = array('likes'); // 这里可以扩展修改字段
+    $likes = isset($fields['likes']) ? intval($fields['likes']) : 0;
 
-    // 获取操作
-    $operate = $widget->request->get('operate');
-    $field = $widget->request->get('field');
-    $value = $widget->request->filter('int')->get('value');
-    $value = $value === null ? 100 : $value; // 100 起步
+    // Cookie 已记录过该内容：直接返回已点赞状态，不修改数据库
+    if (jjLikeHasLiked($cid)) {
+        $widget->response->throwJson(array(
+            'status' => 1,
+            'msg' => _t('你已经点过赞了'),
+            'likes' => $likes,
+            'liked' => true
+        ));
+    }
 
-    $result = array('cid' => $widget->cid);
+    $likes = $likes + 1;
+    if (!jjLikeSave($cid, $likes)) {
+        $widget->response->throwJson(array(
+            'status' => 0,
+            'msg' => _t('点赞失败')
+        ));
+    }
+    jjLikeRemember($cid);
 
-    if ($operate === 'get') {
-        $result['operate'] = 'get';
-        if (array_key_exists($field, $fields)) {
-            $result[$field] = $fields[$field];
+    $widget->response->throwJson(array(
+        'status' => 1,
+        'msg' => _t('点赞成功'),
+        'likes' => $likes,
+        'liked' => true
+    ));
+}
+
+/**
+ * @description: 写入/更新自定义字段（三库通用，仅用 Typecho_Db 构造器）
+ * @param int $cid
+ * @param int $value
+ * @return bool
+ */
+function jjLikeSave($cid, $value)
+{
+    try {
+        $db = Typecho_Db::get();
+        $exists = $db->fetchRow($db->select('cid')->from('table.fields')
+            ->where('cid = ? AND name = ?', $cid, 'likes'));
+
+        $rows = array(
+            'type' => 'str',
+            'str_value' => strval($value),
+            'int_value' => 0,
+            'float_value' => 0
+        );
+
+        if (empty($exists)) {
+            $rows['cid'] = $cid;
+            $rows['name'] = 'likes';
+            $db->query($db->insert('table.fields')->rows($rows));
         } else {
-            $result[$field] = -1;
+            $db->query($db->update('table.fields')->rows($rows)
+                ->where('cid = ? AND name = ?', $cid, 'likes'));
         }
-        $widget->response->throwJson(array('status' => 1, 'msg' => _t('已获取参数'), 'result' => json_encode($result)));
-    } elseif ($operate === 'set') {
-        $result['operate'] = 'set';
-        if ($value > 0) {
-            $widget->setField($field, 'str', $value, $widget->cid);
-        } else {
-            $db->query($db->delete('table.fields')
-                ->where('cid = ? AND name = ?', $widget->cid, $field));
-        }
-        $widget->response->throwJson(array('status' => 1, 'msg' => _t('已完成操作'), 'result' => json_encode($result)));
-    } elseif ($operate === 'inc') {
-        $result['operate'] = 'inc';
-        $value = intval($fields[$field]) + 1;
-        $widget->setField($field, 'str', $value, $widget->cid);
-        $result[$field] = $value;
-        $widget->response->throwJson(array('status' => 1, 'msg' => _t('已完成操作'), 'result' => json_encode($result)));
-    } elseif ($operate === 'dec') {
-        $result['operate'] = 'dec';
-        $value = intval($fields[$field]) - 1;
-        $result[$field] = $value;
-        if ($value > 0) {
-            $widget->setField($field, 'str', $value, $widget->cid);
-        } else {
-            $db->query($db->delete('table.fields')
-                ->where('cid = ? AND name = ?', $widget->cid, $field));
-        }
-        $widget->response->throwJson(array('status' => 1, 'msg' => _t('已完成操作'), 'result' => json_encode($result)));
+        return true;
+    } catch (Throwable $error) {
+        error_log('JJ theme like field save failed: ' . $error->getMessage());
+        return false;
     }
 }
 
@@ -1594,18 +1664,9 @@ function themeInit($archive)
         $archive->content = addAnchorPoint($archive->content);
     }
 
-    //点赞请求接口
-    // if ($archive->request->isPost() && $archive->request->likeup && $archive->request->do_action) {
-    //     likeup($archive->request->likeup, $archive->request->do_action);
-    //     exit;
-    // }
-
-    if ($archive->is('single')) {
-        if ($archive->request->isPost()) {
-            if ($archive->request->is('themeAction=promo')) {
-                promo($archive);
-            }
-        }
+    //点赞请求接口：文章页与独立页共用同一套逻辑
+    if (($archive->is('single') || $archive->is('page')) && $archive->request->isPost() && $archive->request->is('themeAction=promo')) {
+        promo($archive);
     }
 
     // 文章置顶
