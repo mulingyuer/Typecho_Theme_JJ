@@ -1292,8 +1292,9 @@ function getHomeRecommendedArticleList()
             continue;
         }
 
-        $thumb = parseFields($cidArticle->fields);
-        $thumb = isset($thumb['thumb']) && is_string($thumb['thumb']) ? trim($thumb['thumb']) : '';
+        // 与首页文章卡片共用取图规则，避免 titleImg、正文首图、附件首图等来源各自维护
+        $thumb = articleThumbnail($cidArticle);
+        $thumb = is_string($thumb) ? trim($thumb) : '';
         if ($thumb !== '' && !isSafeImageUrl($thumb)) {
             $thumb = '';
         }

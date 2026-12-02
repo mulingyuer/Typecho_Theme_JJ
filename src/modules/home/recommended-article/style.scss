@@ -28,6 +28,11 @@
 	left: 0;
 	width: 100%;
 	height: 100%;
+	// 居中裁切，与 img 的 object-fit: cover 保持一致
+	background-position: center;
+	background-size: cover;
+	// 无图片时仍可见的底层色
+	background-color: var(--jj-recommended-article-item-media-bg-color);
 }
 .recommended-article-item-img {
 	position: absolute;
@@ -36,6 +41,12 @@
 	width: 100%;
 	height: 100%;
 	object-fit: cover;
+	// 加载中 / 失败时不显示 alt 文案
+	font-size: 0;
+	color: transparent;
+}
+.recommended-article-item-img.is-error {
+	opacity: 0;
 }
 .recommended-article-item-title {
 	position: absolute;
