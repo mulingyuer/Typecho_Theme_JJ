@@ -151,7 +151,7 @@ function themeConfig($form)
         null,
         '',
         _t('首页右侧推荐文章cid列表'),
-        _t('请用英文逗号 , 分隔文章cid，最大3篇，务必配置好文章自定义缩略图字段！！！')
+        _t('用英文逗号分隔已发布文章的cid，最多取前3篇，重复或无效cid自动忽略；文章需配置自定义字段 thumb 作为缩略图')
     );
     $form->addInput($homeRecommendedArticleCidList);
     // 首页右侧推荐文章tag

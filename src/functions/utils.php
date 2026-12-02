@@ -1195,41 +1195,119 @@ function pushStickyArticles($archive)
     }
 }
 
+/**
+ * @description: 把后台配置的文章 cid 列表规范化为前 N 个去重正整数。
+ * 兼容全角逗号、空白、前后缀杂字符；非法项与重复项直接丢弃，不创建 Widget。
+ * @param {string} $cidStr 后台配置的原始 cid 字符串
+ * @param {int} $limit 最多返回数量
+ * @return {array<int>} 去重后的正整数 cid 列表
+ */
+function normalizeRecommendedArticleCids($cidStr, $limit = 3)
+{
+    if (!is_string($cidStr) || $cidStr === '') {
+        return array();
+    }
+
+    $parts = preg_split('/[,，]/u', $cidStr);
+    if (!is_array($parts)) {
+        return array();
+    }
+
+    $cids = array();
+    $seen = array();
+    foreach ($parts as $part) {
+        $cid = trim((string) $part);
+        if ($cid === '' || !ctype_digit($cid)) {
+            continue;
+        }
+        $cid = (int) $cid;
+        if ($cid <= 0 || isset($seen[$cid])) {
+            continue;
+        }
+        $seen[$cid] = true;
+        $cids[] = $cid;
+        if (count($cids) >= $limit) {
+            break;
+        }
+    }
+
+    return $cids;
+}
+
+/**
+ * @description: 校验图片地址协议，只放行 http/https，拒绝 javascript: 等伪协议。
+ * @param {string} $url 图片地址
+ * @return {bool}
+ */
+function isSafeImageUrl($url)
+{
+    if (!is_string($url)) {
+        return false;
+    }
+    $url = trim($url);
+    if ($url === '') {
+        return false;
+    }
+    return (bool) preg_match('#^https?://[^\s]+$#i', $url);
+}
+
 /** 获取首页右侧推荐文章列表 */
 function getHomeRecommendedArticleList()
 {
+    // 请求级缓存：同一请求内多次调用不重复读取配置与文章
+    static $cached = array();
+
+    $cidStr = Helper::options()->homeRecommendedArticleCidList;
+    $cacheKey = is_string($cidStr) ? $cidStr : '';
+    if (array_key_exists($cacheKey, $cached)) {
+        return $cached[$cacheKey];
+    }
+
     // 文章数组
     $articles = array();
 
     // 是否配置了cid
-    $cidStr = Helper::options()->homeRecommendedArticleCidList;
     if (empty($cidStr) || is_null($cidStr)) {
-        return $articles;
+        return $cached[$cacheKey] = $articles;
     }
 
-    // 只取前三个
-    $cidList = explode(',', str_replace(' ', '', $cidStr));
+    // 规范化：去空格、仅正整数、去重、最多 3 个
+    $cidList = normalizeRecommendedArticleCids($cidStr, 3);
     if (empty($cidList)) {
-        return $articles;
+        return $cached[$cacheKey] = $articles;
     }
-    $cidList = array_slice($cidList, 0, 3);
 
-    // 开始获取文章
+    // 开始获取文章：无效项跳过并继续，不提前结束
     foreach ($cidList as $cid) {
         $cidArticle = Helper::widgetById('Contents', $cid);
-        if (empty($cidArticle)) {
-            return;
+        // widgetById 查不到内容时仍返回 Widget 对象，必须用 have() 判断是否有文章
+        if (empty($cidArticle) || !$cidArticle->have()) {
+            continue;
         }
+        // 只展示已发布的文章，草稿 / 私密 / 独立页 / 回收站内容不进入卡片
+        if (isset($cidArticle->type) && $cidArticle->type !== 'post') {
+            continue;
+        }
+        if (isset($cidArticle->status) && $cidArticle->status !== 'publish') {
+            continue;
+        }
+
+        $thumb = parseFields($cidArticle->fields);
+        $thumb = isset($thumb['thumb']) && is_string($thumb['thumb']) ? trim($thumb['thumb']) : '';
+        if ($thumb !== '' && !isSafeImageUrl($thumb)) {
+            $thumb = '';
+        }
+
         $articles[] = array(
-            'cid' => $cidArticle->cid,
-            'title' => $cidArticle->title,
-            'permalink' => $cidArticle->permalink,
-            'date' => $cidArticle->created,
-            'thumb' => $cidArticle->fields->thumb,
+            'cid' => (int) $cidArticle->cid,
+            'title' => (string) $cidArticle->title,
+            'permalink' => (string) $cidArticle->permalink,
+            'date' => (int) $cidArticle->created,
+            'thumb' => $thumb,
         );
     }
 
-    return $articles;
+    return $cached[$cacheKey] = $articles;
 }
 
 /**

@@ -8,21 +8,26 @@
  * 怎么可能会有bug！！！
  */
 import "./style.scss";
-import ThumbLazy from "@/modules/article-card/thumbLazy";
-import type { LazyTarget } from "@/modules/article-card/thumbLazy";
 
-class RecommendedArticle {
-	/** 父级容器 */
-	private parent = document.querySelector(".recommended-article");
-	/** 图片懒加载实例 */
-	private thumbLazy = ThumbLazy.getInstance();
+// 图片加载失败时一次性回退到固定空图，避免「占位 GIF + 真实图」双请求与无限重试。
+// 卡片最多 3 张，加载策略完全交给浏览器原生 loading / decoding 属性。
+const EMPTY_IMG_SELECTOR = ".recommended-article-item-img";
 
-	constructor() {
-		if (this.parent) {
-			//图片懒加载
-			const imgs: LazyTarget = Array.from(this.parent.querySelectorAll("img[data-src]"));
-			this.thumbLazy.addLazyLoad(imgs);
-		}
-	}
+function bindRecommendedArticleImageError() {
+	const imgs = Array.from(document.querySelectorAll<HTMLImageElement>(EMPTY_IMG_SELECTOR));
+	imgs.forEach((img) => {
+		if (img.dataset.errorBound === "1") return;
+		img.dataset.errorBound = "1";
+		img.addEventListener(
+			"error",
+			() => {
+				const emptySrc = img.dataset.emptySrc;
+				if (!emptySrc || img.src === emptySrc) return;
+				img.src = emptySrc;
+			},
+			{ once: true }
+		);
+	});
 }
-new RecommendedArticle();
+
+bindRecommendedArticleImageError();
