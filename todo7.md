@@ -1,6 +1,6 @@
 # Footer 模块优化方案
 
-> 状态：方案待评审，尚未实施
+> 状态：已评审并实施
 >
 > 涉及模块：[src/modules/footer/](src/modules/footer/)
 >
@@ -136,14 +136,13 @@ function getSitemapUrl()
 
 1. 获取 `Typecho_Widget::widget('Widget_Options')` 或现有 `Helper::options()`。
 2. 判断 `Typecho_Router::get('maproute')` 是否存在。
-3. 路由存在时使用路由名生成路径：
+3. 路由存在时使用路由名生成最终链接（Typecho 路由 API 内部已调用公共 URL 工具，不再二次拼接）：
 
 ```php
-$path = Typecho_Router::url('maproute', array(), $options->index);
-$url = Typecho_Common::url($path, $options->index);
+$url = Typecho_Router::url('maproute', array(), $options->index);
 ```
 
-4. 只有在确认路由 API 可用且生成结果是有效 HTTP/HTTPS URL 时才返回地址。
+4. 只有在确认路由 API 可用且生成结果是有效、与站点同源的 HTTP/HTTPS URL 时才返回地址。
 5. 如路由不存在或路由 API 无法生成有效地址，返回空字符串，不输出直接拼接的兜底 `/sitemap.xml` 链接。
 
 不采用直接拼接的原因：

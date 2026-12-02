@@ -12,11 +12,17 @@
 	&:hover {
 		color: var(--jj-footer-color-hover);
 	}
+	&:focus-visible {
+		color: var(--jj-footer-color-hover);
+		outline: 2px solid currentColor;
+		outline-offset: 2px;
+	}
 	&:active {
 		opacity: 0.7;
 	}
 }
 .footer-item {
+	overflow-wrap: anywhere;
 	& + & {
 		margin-top: 5px;
 	}

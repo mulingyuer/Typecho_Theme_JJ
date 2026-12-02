@@ -395,29 +395,168 @@ function getAllPages()
 }
 
 /**
- * @description: 获取指定隐藏分页地址
- * @param {*} $page 分页对象
- * @param {*} $name 分页名称
- * @Date: 2023-03-21 19:32:45
- * @Author: mulingyuer
+ * @description: 批量获取指定独立页地址
+ * @param {*} $page 当前 Typecho widget 对象
+ * @param array $names 独立页 slug 列表
+ * @return array
  */
-function getHidePage($page, $name)
+function getHidePages($page, array $names)
 {
-    $link = [
-        "title" => "",
-        "href" => "",
-    ];
+    $links = array();
+    $pending = array();
 
+    foreach ($names as $name) {
+        $name = trim((string) $name);
+        if (
+            $name === ''
+            || preg_match('/^[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*$/u', $name) !== 1
+            || isset($pending[$name])
+        ) {
+            continue;
+        }
+
+        $links[$name] = array(
+            'title' => '',
+            'href' => '',
+        );
+        $pending[$name] = true;
+    }
+
+    if (empty($pending)) {
+        return $links;
+    }
+
+    $siteBase = (string) Helper::options()->index;
     getAllPages()->to($page);
     while ($page->next()) {
-        if ($page->slug === $name) {
-            $link["title"] = $page->title;
-            $link["href"] = $page->permalink;
+        $slug = (string) $page->slug;
+        if (!isset($pending[$slug])) {
+            continue;
+        }
+
+        $title = preg_replace('/\s+/u', ' ', trim((string) $page->title));
+        $href = trim((string) $page->permalink);
+        if ($title === '' || !isSafeSameSiteUrl($href, $siteBase)) {
+            continue;
+        }
+
+        $links[$slug] = array(
+            'title' => $title,
+            'href' => $href,
+        );
+        unset($pending[$slug]);
+
+        if (empty($pending)) {
             break;
         }
     }
 
-    return $link;
+    return $links;
+}
+
+/**
+ * @description: 获取指定隐藏分页地址
+ * @param {*} $page 分页对象
+ * @param {*} $name 分页名称
+ * @return array
+ */
+function getHidePage($page, $name)
+{
+    $links = getHidePages($page, array($name));
+
+    return isset($links[$name])
+        ? $links[$name]
+        : array('title' => '', 'href' => '');
+}
+
+/**
+ * @description: 通过 AutoSitemap 已注册路由生成站点地图地址
+ * @return string
+ */
+function getSitemapUrl()
+{
+    if (
+        !class_exists('Typecho_Router')
+        || !method_exists('Typecho_Router', 'get')
+        || !method_exists('Typecho_Router', 'url')
+    ) {
+        return '';
+    }
+
+    try {
+        if (empty(Typecho_Router::get('maproute'))) {
+            return '';
+        }
+
+        $siteBase = (string) Helper::options()->index;
+        $url = Typecho_Router::url('maproute', array(), $siteBase);
+        return isSafeSameSiteUrl($url, $siteBase) ? $url : '';
+    } catch (Throwable $error) {
+        error_log('JJ theme sitemap URL generation failed: ' . $error->getMessage());
+        return '';
+    }
+}
+
+/**
+ * @description: 构建页脚模板所需的已校验视图数据
+ * @param {*} $page 当前 Typecho archive/widget 对象
+ * @return array
+ */
+function getFooterViewData($page)
+{
+    $footerLinks = getHidePages($page, array('about', 'links'));
+    $navigation = array();
+
+    foreach (array('about', 'links') as $slug) {
+        $link = isset($footerLinks[$slug]) ? $footerLinks[$slug] : array();
+        $title = isset($link['title']) ? trim((string) $link['title']) : '';
+        $href = isset($link['href']) ? trim((string) $link['href']) : '';
+
+        if ($title !== '' && isSafeHttpUrl($href)) {
+            $navigation[] = array(
+                'label' => $title,
+                'title' => $title,
+                'href' => $href,
+                'target' => '_self',
+                'rel' => '',
+            );
+        }
+    }
+
+    $sitemapLink = getSitemapUrl();
+    if ($sitemapLink !== '') {
+        $navigation[] = array(
+            'label' => '站点地图',
+            'title' => '站点地图',
+            'href' => $sitemapLink,
+            'target' => '_blank',
+            'rel' => 'noopener noreferrer',
+        );
+    }
+
+    $options = isset($page->options) ? $page->options : Helper::options();
+    $siteTitle = isset($options->title) ? trim((string) $options->title) : '';
+    $siteUrl = isset($options->siteUrl) ? trim((string) $options->siteUrl) : '';
+    $address = isset($options->address) ? trim((string) $options->address) : '';
+
+    $email = '';
+    if (isset($page->author) && isset($page->author->mail)) {
+        $email = trim((string) $page->author->mail);
+    }
+
+    $emailHref = filter_var($email, FILTER_VALIDATE_EMAIL) !== false
+        ? 'mailto:' . $email
+        : '';
+
+    return array(
+        'navigation' => $navigation,
+        'siteTitle' => $siteTitle,
+        'siteHref' => isSafeHttpUrl($siteUrl) ? $siteUrl : '',
+        'address' => $address,
+        'email' => $email,
+        'emailHref' => $emailHref,
+        'copyrightYear' => date('Y'),
+    );
 }
 
 /**
@@ -1262,6 +1401,34 @@ function isSafeHttpUrl($url)
     $scheme = strtolower((string) $parts['scheme']);
 
     return $scheme === 'http' || $scheme === 'https';
+}
+
+/**
+ * @description: 校验 HTTP(S) 地址是否与当前站点基址同源
+ * @param {mixed} $url 待校验地址
+ * @param {mixed} $siteBase 站点基址
+ * @return {bool}
+ */
+function isSafeSameSiteUrl($url, $siteBase)
+{
+    if (!isSafeHttpUrl($url) || !isSafeHttpUrl($siteBase)) {
+        return false;
+    }
+
+    $urlParts = parse_url($url);
+    $baseParts = parse_url($siteBase);
+    if (!is_array($urlParts) || !is_array($baseParts)) {
+        return false;
+    }
+
+    $scheme = strtolower((string) $urlParts['scheme']);
+    $baseScheme = strtolower((string) $baseParts['scheme']);
+    $host = strtolower((string) $urlParts['host']);
+    $baseHost = strtolower((string) $baseParts['host']);
+    $port = isset($urlParts['port']) ? (int) $urlParts['port'] : ($scheme === 'https' ? 443 : 80);
+    $basePort = isset($baseParts['port']) ? (int) $baseParts['port'] : ($baseScheme === 'https' ? 443 : 80);
+
+    return $scheme === $baseScheme && $host === $baseHost && $port === $basePort;
 }
 
 /**
