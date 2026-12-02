@@ -31,4 +31,5 @@ class RecentComments {
 		this.skeleton.receiveClose();
 	}
 }
-new RecentComments();
+const recentComments = new RecentComments();
+void recentComments;

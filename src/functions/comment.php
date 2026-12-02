@@ -4,45 +4,73 @@ if (!defined('__TYPECHO_ROOT_DIR__')) {
 }
 
 /**
- * @description: 子评论回复@
- * @param {*} $coid 评论id
+ * @description: 子评论关联回复（请求级批量映射，消除逐条查询的 N+1）
+ * @param int $parent 父评论 coid（模板直接传 $comments->parent，不再按当前 coid 回查）
+ * @param int $cid 文章 id，用于批量构建映射
  * @Date: 2023-03-24 13:36:10
- * @Author: mulingyuer
+ * @LastEditors: mulingyuer
  */
-function get_comment_at($coid)
+function get_comment_at($parent, $cid)
 {
-    $db = Typecho_Db::get();
-    $prow = $db->fetchRow($db->select('parent')->from('table.comments')
-            ->where('coid = ? AND status = ?', $coid, 'approved')) ?? [];
+    $parent = intval($parent);
+    $cid = intval($cid);
+    if ($parent <= 0 || $cid <= 0) return;
 
-    $parent = $prow['parent'] ?? '0';
-
-    if ($parent !== '0') {
-        $arow = $db->fetchRow($db->select('author')->from('table.comments')
-                ->where('coid = ? AND status = ?', $parent, 'approved')) ?? [];
-        $author = $arow['author'] ?? '';
-
-        if ($author) {
-            $href = '<a class="comment-list-item-relation" href="#comment-' . $parent . '">@' . $author . '</a>';
-            echo $href;
-        } else {
-            echo '';
-        }
-    } else {
-        echo '';
+    static $authorMapCache = [];
+    if (!isset($authorMapCache[$cid])) {
+        $authorMapCache[$cid] = get_comment_author_map($cid);
     }
+
+    if (!isset($authorMapCache[$cid][$parent])) return;
+
+    $author = (string) $authorMapCache[$cid][$parent];
+    if ($author === '') return;
+
+    echo '<a class="comment-list-item-relation" href="#comment-' . $parent . '">@' . htmlspecialchars($author, ENT_QUOTES, 'UTF-8') . '</a>';
 }
 
 /**
- * @description: 去除评论内容的p容器标签
- * @param {*} $content 评论内容
+ * @description: 按文章 cid 一次读取已审核评论的 coid -> author 映射
+ * @param int $cid 文章 id
+ * @return array<int, string>
+ */
+function get_comment_author_map($cid)
+{
+    $map = [];
+    $cid = intval($cid);
+    if ($cid <= 0) return $map;
+
+    $db = Typecho_Db::get();
+    $rows = $db->fetchAll(
+        $db->select('coid', 'author')->from('table.comments')
+            ->where('cid = ?', $cid)
+            ->where('status = ?', 'approved')
+    );
+
+    if (!empty($rows)) {
+        foreach ($rows as $row) {
+            $key = intval($row['coid']);
+            if ($key > 0 && !isset($map[$key])) {
+                $map[$key] = (string) $row['author'];
+            }
+        }
+    }
+
+    return $map;
+}
+
+/**
+ * @description: 去除评论内容的p容器标签（仅单层 p 包裹时移除首尾，保留内部段落/换行）
+ * @param string $content 评论内容
  * @Date: 2023-04-08 09:06:16
- * @Author: mulingyuer
+ * @LastEditors: mulingyuer
  */
 function remove_comment_p($content)
 {
-    $content = preg_replace("/^<p>(.*)<\/p>$/", '$1', $content);
-    return $content;
+    if (!is_string($content) || $content === '') return $content;
+
+    $replaced = preg_replace('/\A\s*<p\b[^>]*>((?:(?!<\/?p\b)[\s\S])*)<\/p>\s*\z/iu', '$1', $content);
+    return $replaced ?? $content;
 }
 
 /**
@@ -63,53 +91,97 @@ function getArticleSummary($that, $maxLength = 80)
 }
 
 /**
- * @description: 获取评论所属文章标题及链接
- * @param {*} $id
+ * @description: 获取评论所属文章标题及链接（兼容单条入口，内部复用批量接口）
+ * @param mixed $id 文章 id（支持逗号分隔字符串，兼容旧调用）
  * @Date: 2023-03-26 08:30:14
- * @Author: mulingyuer
+ * @LastEditors: mulingyuer
  */
 function getIdPosts($id)
 {
-    $permalink = '';
-    $path = '';
-    $title = '';
+    $cids = [];
+    if (is_array($id)) {
+        $cids = array_map('intval', $id);
+    } elseif (is_string($id)) {
+        $cids = array_map('intval', explode(',', $id));
+    } else {
+        $cids = [intval($id)];
+    }
+    $cids = array_values(array_filter($cids, static fn ($v) => $v > 0));
+    if (empty($cids)) {
+        return array('title' => '', 'permalink' => '', 'path' => '');
+    }
 
-    if ($id) {
-        $getid = explode(',', $id);
-        $db = Typecho_Db::get();
-        $result = $db->fetchAll($db->select()->from('table.contents')
-                ->where('status = ?', 'publish')
-                ->where('type = ?', 'post')
-                ->where('cid in ?', $getid)
-                ->order('cid', Typecho_Db::SORT_DESC)
-        );
-        if (!$result) {
-            $result = $db->fetchAll($db->select()->from('table.contents')
-                    ->where('status = ?', 'publish')
-                    ->where('type = ?', 'page')
-                    ->where('cid in ?', $getid)
-                    ->order('cid', Typecho_Db::SORT_DESC)
-            );
-        }
-        if ($result) {
-            $i = 1;
-            foreach ($result as $val) {
-                // permalink/path 不是数据库字段，push() 返回的原始行数组里不存在，
-                // 必须通过 widget 对象的魔术方法 __get 惰性计算（___permalink()/___path()）获取
-                $contentWidget = Typecho_Widget::widget('Widget_Abstract_Contents');
-                $val = $contentWidget->push($val);
-                $title = htmlspecialchars($val['title']);
-                $permalink = $contentWidget->permalink;
-                $path = $contentWidget->path;
+    $map = getPostsByCids($cids);
+    $first = reset($cids);
+    $item = $map[$first] ?? array('title' => '', 'permalink' => '', 'path' => '');
+
+    return array(
+        'title' => $item['title'],
+        'permalink' => $item['permalink'],
+        'path' => $item['path'],
+    );
+}
+
+/**
+ * @description: 一次查询多个 CID 的文章/独立页信息，返回 cid => 文章信息映射
+ * 文章与页面用一次 IN 查询读取后在 PHP 中按 CID 决定优先级（post 优先于 page），
+ * 内容 Widget 计算 permalink/path 依赖完整内容记录，因此不能只查 cid/title。
+ * @param array<int> $cids 正整数 CID 列表
+ * @return array<int, array{title: string, permalink: string, path: string}>
+ */
+function getPostsByCids(array $cids)
+{
+    $map = [];
+    if (empty($cids)) return $map;
+
+    $cids = array_values(array_unique(array_map('intval', $cids)));
+    $cids = array_values(array_filter($cids, static fn ($v) => $v > 0));
+    if (empty($cids)) return $map;
+
+    $db = Typecho_Db::get();
+    $rows = $db->fetchAll(
+        $db->select()->from('table.contents')
+            ->where('status = ?', 'publish')
+            ->where('type IN ?', array('post', 'page'))
+            ->where('cid IN ?', $cids)
+            ->order('cid', Typecho_Db::SORT_DESC)
+    );
+
+    // 同 CID 文章的 post/page 重复时，明确 post 优先，不依赖查询顺序
+    $priority = ['post' => 1, 'page' => 2];
+
+    /** @var array<int, array<string, mixed>> $candidates */
+    $candidates = [];
+
+    if (!empty($rows)) {
+        foreach ($rows as $row) {
+            $cid = intval($row['cid']);
+            $type = isset($row['type']) ? (string) $row['type'] : 'post';
+            if (!isset($candidates[$cid])) {
+                $candidates[$cid] = $row;
+                continue;
+            }
+            $oldType = isset($candidates[$cid]['type']) ? (string) $candidates[$cid]['type'] : 'post';
+            if (($priority[$type] ?? 9) < ($priority[$oldType] ?? 9)) {
+                $candidates[$cid] = $row;
             }
         }
     }
 
-    return array(
-        'title' => $title,
-        'permalink' => $permalink,
-        'path' => $path,
-    );
+    $contentWidget = Typecho_Widget::widget('Widget_Abstract_Contents');
+    foreach ($candidates as $cid => $row) {
+        $pushedRow = $contentWidget->push($row);
+        $title = isset($pushedRow['title']) ? (string) $pushedRow['title'] : '';
+        $permalink = (string) $contentWidget->permalink;
+        $path = (string) $contentWidget->path;
+        $map[$cid] = array(
+            'title' => $title,
+            'permalink' => $permalink,
+            'path' => $path,
+        );
+    }
+
+    return $map;
 }
 
 /**

@@ -98,7 +98,7 @@
 	line-height: 18px;
 	color: var(--jj-recent-comments-list-item-msg-color);
 	@include multi-line(2);
-	img {
+	img.emoji-img {
 		width: auto;
 		height: 20px;
 		vertical-align: sub;

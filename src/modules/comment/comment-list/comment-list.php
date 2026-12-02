@@ -12,7 +12,7 @@
   </div>
 <?php else: ?>
   <div class="comment-list-empty">
-    <img class="comment-list-empty-img" src="<?php $this->options->themeUrl('/images/comment/comment_list_empty.png');?>" alt="<?php echo _t('暂无评论数据'); ?>">
-    <p class="comment-list-empty-text"><?php echo _t('暂无评论数据'); ?></p>
+    <img class="comment-list-empty-img" src="<?php echo htmlspecialchars($this->options->themeUrl('/images/comment/comment_list_empty.png'), ENT_QUOTES, 'UTF-8');?>" alt="<?php echo htmlspecialchars(_t('暂无评论数据'), ENT_QUOTES, 'UTF-8'); ?>">
+    <p class="comment-list-empty-text"><?php echo htmlspecialchars(_t('暂无评论数据'), ENT_QUOTES, 'UTF-8'); ?></p>
   </div>
 <?php endif;?>

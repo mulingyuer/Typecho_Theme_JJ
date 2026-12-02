@@ -11,7 +11,7 @@ import "@/main";
 import { SkeletonController } from "@/modules/skeleton";
 import "./styles/index.scss";
 import { singletonFaceReplace } from "@/modules/comment/emoji/faceReplace";
-import PaginationLoader from "@/modules/pagination";
+import { PaginationLoader } from "@/modules/pagination";
 
 /** 初始化无限滚动分页 */
 function initNotificationPagination(listContainer: HTMLElement | null) {

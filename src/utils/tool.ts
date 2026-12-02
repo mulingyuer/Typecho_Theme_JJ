@@ -22,14 +22,34 @@ export const isSupportClosest = (() => {
  * @Date: 2023-05-20 13:15:02
  * @Author: mulingyuer
  */
-export function debounce(fn: Function, delay: number) {
+export interface DebouncedFn {
+	(...args: any[]): void;
+	cancel(): void;
+	flush(): void;
+}
+
+export function debounce(fn: Function, delay: number): DebouncedFn {
 	let timer: any = null;
-	return function (...args: any[]) {
+	const debounced = function (...args: any[]) {
 		if (timer) clearTimeout(timer);
 		timer = setTimeout(() => {
+			timer = null;
 			fn.apply(this, args);
 		}, delay);
+	} as DebouncedFn;
+	debounced.cancel = () => {
+		if (timer) {
+			clearTimeout(timer);
+			timer = null;
+		}
 	};
+	debounced.flush = () => {
+		if (!timer) return;
+		clearTimeout(timer);
+		timer = null;
+		fn();
+	};
+	return debounced;
 }
 
 /**
@@ -136,7 +156,7 @@ export const generatedGravatar = (function () {
 		size: 80,
 		originPreFix: "https://cravatar.cn/avatar/"
 	};
-	return function generatedGravatar(options: GeneratedGravatarOptions) {
+	return function createGravatarUrl(options: GeneratedGravatarOptions) {
 		options = mergeConfig(defaultOptions, options);
 		const { email, size, originPreFix } = options;
 		return `${originPreFix}${md5(email)}?s=${size}&d=identicon`;

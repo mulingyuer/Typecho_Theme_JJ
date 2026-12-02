@@ -1,5 +1,8 @@
 <?php //回复列表模板?>
-<?php function threadedComments($comments, $options)
+<?php
+/** 官方 Widget 以内置主题名的方式调用全局函数 threadedComments()，重复包含会触发致命错误，这里做受保护声明 */
+if (!function_exists('threadedComments')):
+function threadedComments($comments, $options)
 {
     $commentClass = '';
     if ($comments->authorId) {
@@ -13,7 +16,7 @@
     ?>
 
   <?php //具体模板代码?>
-  <li id="li-<?php $comments->theId();?>" class="comment-list-item <?php echo $commentLevelClass; ?>">
+  <li id="li-<?php $comments->theId();?>" class="comment-list-item <?php echo $commentLevelClass; ?><?php echo $commentClass; ?>">
     <div id="<?php $comments->theId();?>" class="comment-list-media-wrapper">
       <div class="comment-list-media">
         <div class="comment-list-media-avatar">
@@ -34,7 +37,7 @@
           </div>
           <div class="comment-list-media-body">
             <div class="comment-list-item-comment">
-              <?php get_comment_at($comments->coid);?><?php echo remove_comment_p($comments->content); ?>
+              <?php get_comment_at(intval($comments->parent ?? 0), intval($comments->cid ?? 0));?><?php echo remove_comment_p($comments->content); ?>
               <?php if ('waiting' == $comments->status): ?>
                 <div class="comment-list-item-check">╮(╯▽╰)╭ <?php $options->commentStatus();?></div>
               <?php endif;?>
@@ -45,13 +48,13 @@
           </div>
         </div>
       </div>
+      <?php if ($comments->children): ?>
+      <div class="comment-children">
+        <?php $comments->threadedComments($options);?>
+      </div>
+      <?php endif;?>
     </div>
   </li>
-  <?php if ($comments->children): ?>
-    <div class="comment-children">
-      <?php $comments->threadedComments($options);?>
-    </div>
-  <?php endif;?>
-
-
-<?php }?>
+<?php
+}
+endif;

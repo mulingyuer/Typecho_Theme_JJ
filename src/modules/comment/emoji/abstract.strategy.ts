@@ -17,6 +17,8 @@ type EmojiClick = (event: MouseEvent, type: EmojiData[number]["type"], data: Emo
 export abstract class AbstractStrategy {
 	protected headClick: HeadClickCallback | undefined;
 	protected emojiClick: EmojiClick | undefined;
+	/** 由基类持有的资源（SimpleBar/LazyImg），供统一 destroy */
+	protected disposers: Array<() => void> = [];
 
 	/** 渲染html的方法 */
 	abstract render(head: HTMLElement, body: HTMLElement, data: EmojiData[number]): void;
@@ -29,5 +31,17 @@ export abstract class AbstractStrategy {
 	/** 接收body点击事件 */
 	public onEmojiClickListener(fn: EmojiClick) {
 		this.emojiClick = fn;
+	}
+
+	/** 销毁实例持有的资源 */
+	public destroy() {
+		this.disposers.forEach((fn) => {
+			try {
+				fn();
+			} catch (e) {
+				console.warn("[emoji] 资源释放失败", e);
+			}
+		});
+		this.disposers = [];
 	}
 }
