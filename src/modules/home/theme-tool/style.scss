@@ -3,8 +3,15 @@
 }
 .theme-tool-content {
 	padding: 12px 0;
+	margin: 0;
+	list-style: none;
 	background-color: var(--jj-theme-tool-bg);
 	border-radius: 4px;
+}
+.theme-tool-item-wrap {
+	min-width: 0;
+	margin: 0;
+	padding: 0;
 }
 .theme-tool-item {
 	width: 100%;
@@ -17,7 +24,14 @@
 		background-color: var(--jj-theme-tool-item-bg-hover);
 	}
 	&:active {
-		opacity: 0.7;
+		background-color: var(--jj-theme-tool-item-bg-hover);
+	}
+	&:focus-visible {
+		/* 同时改变轮廓与背景，避免单一颜色变化在深浅主题下不可辨 */
+		outline: 2px solid var(--jj-header-text-active);
+		outline-offset: -2px;
+		background-color: var(--jj-theme-tool-item-bg-hover);
+		border-radius: 4px;
 	}
 }
 .theme-tool-item-img-wrap {
@@ -35,9 +49,12 @@
 .theme-tool-item-img {
 	width: 80%;
 	height: 80%;
+	object-fit: contain;
 }
 .theme-tool-item-title {
+	min-width: 0;
 	font-size: 16px;
 	font-weight: normal;
 	color: var(--jj-theme-tool-item-title-color);
+	overflow-wrap: anywhere;
 }

@@ -1235,11 +1235,11 @@ function normalizeRecommendedArticleCids($cidStr, $limit = 3)
 }
 
 /**
- * @description: 校验图片地址协议，只放行 http/https，拒绝 javascript: 等伪协议。
- * @param {string} $url 图片地址
+ * @description: 校验通用链接协议，只放行带有效 host 的 http/https 地址。
+ * @param {mixed} $url 待校验地址
  * @return {bool}
  */
-function isSafeImageUrl($url)
+function isSafeHttpUrl($url)
 {
     if (!is_string($url)) {
         return false;
@@ -1248,7 +1248,30 @@ function isSafeImageUrl($url)
     if ($url === '') {
         return false;
     }
-    return (bool) preg_match('#^https?://[^\s]+$#i', $url);
+
+    // 拒绝空白字符、控制字符、引号和尖括号，避免破坏属性或注入换行
+    if (preg_match('/[\x00-\x20\x7f-\x9f<>"\']/', $url) === 1) {
+        return false;
+    }
+
+    $parts = parse_url($url);
+    if ($parts === false || empty($parts['scheme']) || empty($parts['host'])) {
+        return false;
+    }
+
+    $scheme = strtolower((string) $parts['scheme']);
+
+    return $scheme === 'http' || $scheme === 'https';
+}
+
+/**
+ * @description: 校验图片地址协议，复用通用链接校验，只放行 http/https。
+ * @param {string} $url 图片地址
+ * @return {bool}
+ */
+function isSafeImageUrl($url)
+{
+    return isSafeHttpUrl($url);
 }
 
 /** 获取首页右侧推荐文章列表 */
