@@ -96,6 +96,10 @@ function themeConfig($form)
 {
     global $markdownThemeMap;
 
+    // 分类化配置页标记：仅用于标记本表单，分类与布局由 public/admin/theme-config.js 处理
+    $form->setAttribute('class', 'jj-theme-config');
+    $form->setAttribute('data-jj-theme-config', '1');
+
     // head标签底部插入代码
     $headInsertCode = new \Typecho\Widget\Helper\Form\Element\Textarea(
         'headInsertCode',
@@ -295,5 +299,33 @@ function themeConfig($form)
         _t('默认为空')
     );
     $form->addInput($docSearchIndexName);
+
+    // 分类化配置页静态资源（非输入项，仅负责输出 link/script 标签）
+    $cssUrl = headEscape(themeResourceUrl('/admin/theme-config.css'));
+    $jsUrl = headEscape(themeResourceUrl('/admin/theme-config.js'));
+
+    $cssLink = new \Typecho\Widget\Helper\Layout(
+        'link',
+        [
+            'rel' => 'stylesheet',
+            'href' => $cssUrl,
+            'class' => 'jj-theme-config-css'
+        ]
+    );
+    $cssLink->setClose(true);
+    $form->addItem($cssLink);
+
+    // 强制输出成对标签，避免自闭合 script 被浏览器当作外链脚本处理失败
+    $jsScript = new \Typecho\Widget\Helper\Layout(
+        'script',
+        [
+            'src' => $jsUrl,
+            'defer' => 'defer',
+            'class' => 'jj-theme-config-js'
+        ]
+    );
+    $jsScript->setClose(false);
+    $jsScript->html('');
+    $form->addItem($jsScript);
 }
 

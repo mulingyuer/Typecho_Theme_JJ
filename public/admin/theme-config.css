@@ -1,0 +1,194 @@
+/*!
+ * 主题配置页分类化样式
+ * 作用域严格限制在本主题配置页类名，不污染后台其它页面。
+ * 所有布局/隐藏规则以 .jj-theme-config-enhanced 为前提，
+ * JS 未成功执行时保持 Typecho 原生平铺表单。
+ */
+
+/* 后台容器扩宽：JJ 表单位于 col-* 容器内部，因此规则不能以 .jj-theme-config-enhanced
+   作为祖先限定（否则永远不会命中）。仅通过 JJ 专属类选择承载表单的 Typecho 栅格列，
+   并以 !important 覆盖 col-tb-8 / col-tb-offset-2 的限宽与偏移；不影响其它后台页面。 */
+.jj-theme-config-column[class*="col-"],
+.jj-theme-config-column[class*="-offset-"] {
+	flex-basis: 100% !important;
+	max-width: 100% !important;
+	margin-left: 0 !important;
+}
+
+.jj-theme-config-enhanced .jj-theme-config-shell {
+	display: grid;
+	grid-template-columns: 220px minmax(0, 1fr);
+	gap: 16px;
+	align-items: start;
+}
+
+/* 左侧分类导航 */
+.jj-theme-config-enhanced .jj-theme-config-nav {
+	position: sticky;
+	top: 16px;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 8px;
+	background: #fff;
+	border: 1px solid #e6e6e3;
+	border-radius: 4px;
+}
+
+.jj-theme-config-enhanced .jj-theme-config-tab {
+	display: block;
+	width: 100%;
+	padding: 9px 12px;
+	border: 1px solid transparent;
+	border-radius: 3px;
+	background: transparent;
+	color: #444;
+	font-size: 13px;
+	line-height: 1.4;
+	text-align: left;
+	cursor: pointer;
+}
+
+.jj-theme-config-enhanced .jj-theme-config-tab:hover {
+	background: #f2f2ef;
+	color: #222;
+}
+
+.jj-theme-config-enhanced .jj-theme-config-tab:focus-visible {
+	outline: 2px solid #467b96;
+	outline-offset: 1px;
+}
+
+.jj-theme-config-enhanced .jj-theme-config-tab[aria-selected="true"] {
+	background: #e9e9e6;
+	border-color: #d9d9d6;
+	color: #222;
+	font-weight: 600;
+}
+
+.jj-theme-config-enhanced .jj-theme-config-main {
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+}
+
+/* 分类内容卡片 */
+.jj-theme-config-enhanced .jj-theme-config-panel {
+	background: #fff;
+	border: 1px solid #e6e6e3;
+	border-radius: 4px;
+	padding: 16px;
+}
+
+.jj-theme-config-enhanced .jj-theme-config-panel[hidden] {
+	display: none;
+}
+
+.jj-theme-config-enhanced .jj-theme-config-panel-title {
+	margin: 0 0 12px;
+	padding-bottom: 8px;
+	border-bottom: 1px solid #eee;
+	font-size: 14px;
+	font-weight: 600;
+	color: #333;
+}
+
+.jj-theme-config-enhanced .jj-theme-config-panel .typecho-option {
+	margin: 1em 0;
+}
+
+/* 表单控件：与后台风格保持一致 */
+.jj-theme-config-enhanced .jj-theme-config-panel .typecho-option input[type="text"],
+.jj-theme-config-enhanced .jj-theme-config-panel .typecho-option input[type="url"],
+.jj-theme-config-enhanced .jj-theme-config-panel .typecho-option input[type="password"],
+.jj-theme-config-enhanced .jj-theme-config-panel .typecho-option input[type="email"],
+.jj-theme-config-enhanced .jj-theme-config-panel .typecho-option select {
+	width: 100%;
+	max-width: 100%;
+}
+
+.jj-theme-config-enhanced .jj-theme-config-panel .typecho-option textarea {
+	width: 100%;
+	max-width: 100%;
+	min-height: 100px;
+	resize: vertical;
+}
+
+.jj-theme-config-enhanced .jj-theme-config-panel .typecho-option .description {
+	word-break: break-word;
+}
+
+.jj-theme-config-enhanced .jj-theme-config-panel .typecho-option .message.error {
+	display: block;
+}
+
+/* 公共保存区 */
+.jj-theme-config-enhanced .jj-theme-config-actions {
+	position: sticky;
+	bottom: 16px;
+	padding: 12px;
+	background: #fff;
+	border: 1px solid #e6e6e3;
+	border-radius: 4px;
+}
+
+.jj-theme-config-enhanced .jj-theme-config-actions .typecho-option {
+	margin: 0;
+}
+
+.jj-theme-config-enhanced .jj-theme-config-actions .btn.primary {
+	min-width: 120px;
+}
+
+@media (max-width: 960px) {
+	.jj-theme-config-enhanced .jj-theme-config-shell {
+		grid-template-columns: 180px minmax(0, 1fr);
+		gap: 12px;
+	}
+
+	.jj-theme-config-enhanced .jj-theme-config-panel {
+		padding: 14px;
+	}
+}
+
+@media (max-width: 720px) {
+	.jj-theme-config-enhanced .jj-theme-config-shell {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.jj-theme-config-enhanced .jj-theme-config-nav {
+		position: sticky;
+		top: 0;
+		z-index: 5;
+		flex-direction: row;
+		overflow-x: auto;
+		white-space: nowrap;
+		-webkit-overflow-scrolling: touch;
+	}
+
+	.jj-theme-config-enhanced .jj-theme-config-tab {
+		flex: 0 0 auto;
+		width: auto;
+	}
+
+	.jj-theme-config-enhanced .jj-theme-config-actions {
+		position: static;
+	}
+}
+
+@media (max-width: 480px) {
+	.jj-theme-config-enhanced .jj-theme-config-column {
+		padding-left: 4px;
+		padding-right: 4px;
+	}
+
+	.jj-theme-config-enhanced .jj-theme-config-panel {
+		padding: 12px;
+	}
+
+	.jj-theme-config-enhanced .jj-theme-config-actions .btn.primary {
+		width: 100%;
+		min-width: 0;
+	}
+}

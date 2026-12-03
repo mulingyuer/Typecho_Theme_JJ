@@ -1,207 +1,399 @@
-# 关于主题可视化配置的页面UI优化
+# 主题配置页分类化实施计划
 
-当前的主题配置页面很粗糙，我们有办法对其进行优化吗？目前是对方向可行性的探讨，看看怎么做，回答我下面的这些问题。
+## 1. 目标
 
-1. 主题配置页面的布局和UI是否可以定制，比如从现在的单一row布局调整为左侧为导航栏、右侧为内容区的双栏布局？
-2. 如果可以，我们是怎么做到的？引入样式库吗？是否需要脚本来实现交互效果？
-3. 新的UI是否支持响应式布局，能够在不同屏幕尺寸下自适应显示？
+仅使用 **CSS + 原生 JavaScript** 优化 Typecho 主题配置页面：
 
-主题的配置目前是在 function.php 中实现的（`src\functions`）。
+- 保留 Typecho 原生的主题配置字段、表单提交、校验、错误提示和数据保存逻辑。
+- 将当前一次性平铺的配置项拆成多个分类。
+- 同一时刻默认只显示一个分类，用户通过左侧导航切换，不再一次展示全部表单。
+- 桌面端使用左侧分类导航 + 右侧配置内容，移动端自动变成顶部横向分类导航 + 单列内容。
+- 支持键盘操作、配置校验错误定位、刷新/保存后恢复上次分类。
+- JavaScript 加载失败时，页面必须自动退回 Typecho 原生配置表单，所有字段仍可见、可保存。
 
-## 可行性结论
+## 2. 明确不做
 
-**可以优化，但当前主题的 `themeConfig()` 接口本身只负责声明表单字段，不负责提供独立的后台配置页面。** 目前 [theme-config.php](src/functions/theme-config.php) 创建了约 20 个 Text、Textarea、Select、Radio 等标准 Typecho 表单元素，通过 `addInput()` 按注册顺序输出，因此现在呈现单列、逐项排列是 Typecho 后台表单的默认渲染结果，不是主题代码强制定义的布局。
+本计划不包含以下工作：
 
-Typecho 官方提供的是主题配置表单能力，不是主题可完全接管后台页面的主题设置模板。因此可以在默认表单基础上做局部定制（双栏、分组、导航、响应式），也可以通过插件或后台主题定制接管页面；不能单纯在 `themeConfig()` 中声明一个任意 HTML 页面并确保跨版本兼容。
+- 不引入 Vue、Element Plus、其他前端组件库或 CSS UI 框架。
+- 不开发 Typecho 插件。
+- 不新增或修改配置字段名、默认值、读取方式或数据库结构。
+- 不实现自定义请求、AJAX 保存或 `themeConfigHandle()`。
+- 不覆盖 Typecho 后台核心页面，不复制或改写 `options-theme.php`。
+- 不修改 Typecho 核心目录。
+- 不使用自定义 PHP Form Element。
+- 不手写 SQL。
 
-## 1. 布局和 UI 是否可以定制
+PHP 只负责注册现有字段并输出本主题的 CSS/JS 资源标签；全部分类和页面布局交互由原生 CSS/JS 完成。
 
-可以。
+## 3. 当前实现和 Typecho 约束
 
-推荐方案是保留 Typecho 原生表单提交和字段校验，只在前端把标准表单重新组织：
+主题配置字段位于 [src/functions/theme-config.php](src/functions/theme-config.php)。该文件的 `themeConfig($form)` 会通过 `addInput()` 注册字段。
 
-- 左侧做固定或滚动导航，右侧为配置分组。
-- 在 `themeConfig()` 中先按配置领域分组注册字段，再由脚手架脚本或前端脚本读取字段的 `name`，把原有 `.typecho-option` 节点移动到对应分组容器。
-- 分组建议包括：基础与代码、文章与推荐、评论与通知、头像与品牌、DocSearch、自定义页脚等。
-- 可增加分组标题、分隔线、字段说明卡片、保存栏吸底或保存后提示。
-- 不破坏字段名、原生表单、原生校验和提交地址。
-- 不建议直接改 Typecho 核心或复刻后台模板；升级 Typecho 后可能失效。
+Typecho 1.3 的实际渲染结构已经核对：
 
-下列配置最适合优先分组：
+- 每个配置项最终输出为一个 `.typecho-option`。
+- 每个输入控件使用原字段名作为 `name`。
+- Typecho 最终会向同一个 `form` 追加保存按钮。
+- 配置表单最终仍由 Typecho 原生提交保存。
+- `Form::addItem()` 可以追加不参与表单值收集的 `Layout` 节点，适合输出资源标签。
 
-- 通用：备案、底部地址、版权声明、插入代码。
-- 文章：置顶、推荐文章、翻页、Markdown 主题。
-- 评论与头像：评论翻页、Gravatar 来源及自定义前缀。
-- 搜索：DocSearch 开关及配置。
-- 高级：自定义头像源、外部脚本和统计代码。
+分类脚本只移动已有 `.typecho-option` 节点，禁止删除、克隆或重新创建输入控件。移动后 DOM 内的字段名、值、校验规则和提交行为保持不变。
 
-也可以用纯展示的分组标题代替左侧导航；若导航需要真正切换可见字段，则需要页面脚本。仅把分组内容做成手风琴或锚点导航，通常只需少量脚本。
+## 4. 最终文件改动
 
-## 2. 实现方式和脚本、样式库
+### 4.1 修改现有文件
 
-### 推荐实现
+修改 [src/functions/theme-config.php](src/functions/theme-config.php)：
 
-1. 在主题入口中为后台设置页注入仅作用于该页面的 CSS。
-2. 注入少量 JavaScript，完成：
-   - 识别表单项及字段名；
-   - 按配置分组移动或包裹原有表单项；
-   - 左侧导航和右侧分组的切换；
-   - 窗口尺寸变化时切换桌面/移动布局；
-   - 可选：响应外部字段联动，例如选择“自定义”头像源时显示自定义前缀。
-3. 后台主题继续保存原生表单提交，不自行实现数据请求或数据库写入。
-4. 数据持久化仍交给 Typecho 官方表单机制；只有当需要自定义保存逻辑时，才使用 `themeConfigHandle(array $settings, bool $isInit)`。
+1. 在 `themeConfig($form)` 中保留所有现有字段声明和 `addInput()`。
+2. 为表单增加固定标记，例如：
+   - `class`：`jj-theme-config`
+   - `data-jj-theme-config`：`1`
+3. 在所有配置字段注册完成后，通过 `Typecho\Widget\Helper\Layout` 添加：
+   - `public/admin/theme-config.css` 的 `<link rel="stylesheet">`
+   - `public/admin/theme-config.js` 的延迟 `<script src="..." defer></script>`
+4. 资源地址使用 `Helper::options()->themeUrl` 拼接，不得硬编码站点根路径。已有工具函数 `themeResourceUrl()` 只面向当前主题资源上下文；如无必要，不为本任务修改它。
+5. URL 在输出前进行 HTML 属性转义，避免主题 URL 中的 `&` 等字符破坏属性。
+6. 资源节点不注册为输入项，不能使用 `addInput()`；只能使用 `$form->addItem()`。
 
-由于实现的是后台增强，优先使用原生 CSS/JavaScript，不建议引入 Element Plus、Vue 或整套前端框架：
+### 4.2 新增静态资源
 
-- 后台页面不属于前台多页面构建，Vite 入口会增加不必要的资源和包体积。
-- Element Plus、Vue 等主要用于组件化业务界面，对几十个后台配置项收益有限。
-- Typecho 后台已有样式和交互约定；一套页面级局部 CSS 更容易维护。
-- 当前项目已有 SCSS、TypeScript 和构建体系时，可以把后台增强的 CSS/JS 放进独立资源入口，但不能让前台页面的 Vue 组件直接依赖后台 DOM。
-
-如需显示选择、开关、卡片预览等复杂组件，可按需引入轻量组件或自定义原生控件，不能为了 UI 重写保存逻辑。
-
-### 资源加载方式
-
-主题不能依赖前台模板标签自动把资源加载到 Typecho 后台。实现时需要确认以下两种方式之一：
-
-- 通过主题或插件提供后台页面注入回调，把局部 `<style>` 和 `<script>` 加到设置页。
-- 在现有表单描述中注入一次性的页面增强代码（仅作为早期原型，不推荐作为长期方案）。
-
-若使用独立插件，它可能兼容更多后台页面，但应限制在当前主题设置页，避免影响其他后台主题。正式方案应优先评估后台主题钩子或插件管理后台资源的能力，再选择注入方式。
-
-需要注意：脚本只做布局增强；字段名、默认值和配置读取仍以 [theme-config.php](src/functions/theme-config.php) 为唯一来源。
-
-### 更好的轻量方案：主题内自定义表单元素
-
-如果目标是“不开发插件、仍可随意定制组件和表单结构”，推荐在主题内使用 Typecho 的自定义表单元素，而不是等待插件。
-
-Typecho 的主题设置不是普通字符串数组，而是由 `Widget\Helper\Form\Element` 和 `Widget\Helper\Layout` 构建的表单。现有的 Text、Textarea、Select、Radio 都是标准元素；主题可以新增自定义 PHP 类，继承现有元素或元素基类，并自行实现：
-
-- 分组卡片和分栏布局；
-- 左侧导航容器；
-- 自定义开关、颜色选择器、图片选择器、卡片选择器；
-- 多字段组合组件；
-- 预览区和联动字段；
-- 条件显示、校验提示和保存状态；
-- 复杂 JSON 值的输入控件。
-
-实现结构建议：
+新增：
 
 ```text
-src/functions/theme-config.php
-src/functions/theme-config-elements/
-  Base.php
-  Group.php
-  Card.php
-  Switch.php
-  ImagePicker.php
-  Composite.php
-  ...
-public/admin-theme-config.css
-public/admin-theme-config.js
+public/
+└── admin/
+    ├── theme-config.css
+    └── theme-config.js
 ```
 
-自定义元素仍然使用原生 `Form` 注册到 `themeConfig()` 中。例如主题可以在分组名称和字段位置处注册自定义 Element，然后由 Element 自己输出对应布局和控件。保存时仍通过字段名提交给 Typecho，或者在复杂组件中提交一个稳定的字符串或 JSON 值。
+这两个目录是 Vite 的 `public` 静态资源。执行构建后必须原样出现在：
 
-推荐使用方式：
-
-1. 每个配置分组由一个自定义分组元素输出。
-2. 基础字段继续使用 Typecho 原生 Text、Textarea、Select、Radio，保证校验和保存兼容。
-3. 复杂组件由主题自定义 Element 输出普通 `<input>`、`<textarea>` 或隐藏字段，并保持唯一字段名。
-4. CSS负责完整视觉定制。
-5. JS负责导航切换、联动、预览和复杂控件交互。
-
-对简单组件，使用原生元素加 CSS 属性和布局即可。对无法用原生元素表达的组件，再编写自定义 Element。不要为了几个字段复制整个 Typecho 后台页面。
-
-### 能力边界
-
-主题内自定义元素适合：
-
-- 完全自定义主题设置页的内部结构；
-- 自定义配置组件；
-- 左右双栏、卡片、Tab、折叠、条件表单；
-- 响复式布局；
-- 不增加插件的情况下维护主题配置。
-
-主题内方案通常无法自然提供：
-
-- 独立后台路由；
-- 独立菜单入口；
-- 与主题设置页面完全脱离的新后台页面；
-- 独立权限、独立接口或跨页面数据操作。
-
-这些需求才需要插件，或在必要时自行开发主题后台页面入口。独立后台路由不应为了美化主题设置而提前引入。
-
-### 保存复杂表单数据
-
-若一个组件由多个子值组成，不建议在数据库里拆成散乱字段。可约定：
-
-- 每个组件提交一个字段；
-- 使用 JSON 字符串保存；
-- 模板读取后用 PHP `json_decode()` 转成数组；
-- 保存前由 JS 做基础格式化，PHP 最终校验后再写入。
-
-也可以保留每个子字段为独立主题字段；这更适合小型表单，但会让模板和配置迁移更分散。
-
-如主题希望完全接管保存过程，可定义 `themeConfigHandle(array $settings, bool $isInit)`。它只负责保存策略，不负责把页面变成任意结构：
-
-```php
-function themeConfigHandle(array $settings, bool $isInit)
-{
-    // 在这里校验、转换并保存复杂配置。
-}
+```text
+dist/admin/theme-config.css
+dist/admin/theme-config.js
 ```
 
-保存逻辑应继续遵循 Typecho 官方机制和三库兼容约束，不手写数据库 SQL。
+不为配置页新增 Vite 页面入口，不在 `src/pages` 中创建后台 SPA，不把配置页 JavaScript 打进前台入口。
 
-## 3. 响应式布局
+## 5. 分类定义
 
-支持。可以使用 CSS Media Query 实现：
+当前 20 个字段全部必须被分类，分类 ID、标题、字段顺序如下。这个定义是 JavaScript 中唯一的分类清单，不在 PHP 中重复维护第二份。
 
-- 宽屏：左侧固定导航约 220–260px，右侧表单区自适应。
-- 中等屏幕：导航变窄或改为横向分组导航。
-- 手机屏幕：导航收起为下拉框、横向标签或顶部手风琴入口；表单项和输入框改为单列，文本域、选择框、保存按钮保持可操作宽度。
-- 导航本身不要遮挡保存按钮；支持键盘焦点、滚动定位和浏览器前进后退。
+| 分类 ID | 导航标题 | 包含字段（按此顺序渲染） |
+| --- | --- | --- |
+| `content-recommend` | 内容与推荐 | `stickyCidList`, `stickyCidTag`, `homeRecommendedArticleCidList`, `homeRecommendedArticleTag`, `articleRecommendedArticleCid`, `articleRecommendedArticleTag`, `defaultMarkdownTheme` |
+| `pagination` | 翻页设置 | `paginationType`, `notificationPaginationType` |
+| `avatar` | 头像设置 | `gravatarSource`, `gravatarSourceCustom` |
+| `docsearch` | 站内搜索 | `isOpenDocSearch`, `docSearchAppId`, `docSearchApiKey`, `docSearchIndexName` |
+| `site-info` | 站点信息 | `filing`, `address`, `customCopyright` |
+| `custom-code` | 自定义代码 | `headInsertCode`, `bodyInsertCode` |
 
-示例断点可根据后台实际容宽调整，不依赖固定设备型号：
+默认显示 `content-recommend`。
+
+如果后续新增字段但忘记加入清单：
+
+- 必须创建一个仅在存在未分类字段时显示的 `other` / “其他设置”分类。
+- 未分类字段移入该分类，不能被隐藏、删除或遗漏。
+- 可在开发环境输出一次 `console.warn`，列出未分类字段名。
+- 生产页面不得弹窗提示。
+
+## 6. JavaScript 实施步骤
+
+所有逻辑写在 [public/admin/theme-config.js](public/admin/theme-config.js)，使用原生 DOM API 和普通 JavaScript，不依赖 Vue、jQuery 或第三方库。
+
+### 6.1 初始化守卫
+
+脚本应等待 `DOMContentLoaded` 后执行。初始化时依次检查：
+
+1. 是否存在 `.jj-theme-config`。
+2. 表单内是否存在 `.typecho-option`。
+3. 是否存在 `.typecho-option-submit`。
+4. 是否已经存在 `.jj-theme-config-shell`，避免重复初始化。
+
+任一必需节点缺失时直接返回，保留 Typecho 原生页面，不抛异常。
+
+### 6.2 读取并索引现有字段
+
+遍历 `form.querySelectorAll('.typecho-option')`：
+
+- 排除 `.typecho-option-submit`。
+- 从节点内第一个带 `name` 的表单控件读取字段名。
+- 使用 `Map` 保存 `fieldName -> .typecho-option`。
+- 不依赖 `typecho-option-item-...-数字` 中的数字；该 ID 含 Typecho 自增后缀，不适合作为稳定选择器。
+- 没有 `name` 的节点不要视为配置字段，也不要删除。
+
+分类清单处理完后，剩余 `.typecho-option` 放入动态“其他设置”分类。
+
+### 6.3 创建布局
+
+在不改变 `form` 提交属性的前提下，在表单内部创建：
+
+```text
+.jj-theme-config-shell
+├── .jj-theme-config-nav
+│   └── button.jj-theme-config-tab（每个分类一个）
+└── .jj-theme-config-main
+    ├── section.jj-theme-config-panel（每个分类一个）
+    │   └── 原有 .typecho-option 节点
+    ├── section.jj-theme-config-panel（…）
+    └── .jj-theme-config-actions
+        └── 原有 .typecho-option-submit
+```
+
+要求：
+
+1. 只使用 `appendChild()` 移动现有节点。
+2. 将 shell 插到原表单内容的位置，保证其它隐藏字段或 Typecho 注入节点不丢失。
+3. 每个分类导航按钮关联对应 `section` 的 ID。
+4. 每个 panel 只包含属于该分类的字段。
+5. 原始保存按钮移动到 `.jj-theme-config-actions`，始终位于所有分类的公共操作区。
+
+为包裹表单的 Typecho 容器增加 `.jj-theme-config-column` 类，使它从默认窄列扩宽。只修改这个已识别页面的容器，不修改全局后台网格样式。
+
+### 6.4 切换分类
+
+实现 `activateGroup(groupId, options)`：
+
+1. 目标分类不存在时回退到第一个分类。
+2. 只给当前 panel 显示；其他 panel 使用 `hidden` 属性。
+3. 只给当前 tab 设置 `aria-selected="true"` 和 `tabIndex=0`。
+4. 其余 tab 设置 `aria-selected="false"` 和 `tabIndex=-1`。
+5. 将当前分类 ID 保存到 `sessionStorage`。
+6. 可将 URL hash 同步为 `#jj-theme-config-{groupId}`，但不让页面滚动。
+7. 切换分类时不要修改表单字段值。
+
+键盘支持：
+
+- `ArrowLeft` / `ArrowRight`：切换上一个/下一个分类。
+- `ArrowUp` / `ArrowDown`：桌面纵向导航中也切换分类。
+- `Home` / `End`：切换首个/末个分类。
+- 切换后把焦点移动到新 tab。
+
+### 6.5 初始分类
+
+初始化时按以下优先级选择：
+
+1. 当前页面 hash 对应的分类。
+2. `sessionStorage` 中保存的分类。
+3. 第一个定义的分类。
+
+若 Typecho 校验失败并重新加载页面，应优先定位包含 `.message.error` 的分类，再应用上述优先级。错误分类必须可见，并将焦点移到第一个错误控件或其字段容器。
+
+### 6.6 增强完成时机
+
+只有在以下操作全部成功后，才给 `form` 添加 `.jj-theme-config-enhanced`：
+
+1. shell、导航、所有 panel 和保存区创建完成。
+2. 当前所有已索引字段至少成功移动一次。
+3. 初始分类已确定并显示。
+
+CSS 只能在 `.jj-theme-config-enhanced` 下隐藏非活动 panel 或应用增强布局。这样任意 JS 构建步骤失败时，原始表单仍可见。
+
+不允许先隐藏字段、后构造布局。
+
+## 7. 头像源联动
+
+“头像设置”分类中的 `gravatarSourceCustom` 仅在 `gravatarSource` 选择 `custom` 时显示。
+
+实现要求：
+
+- 监听 `gravatarSource` 的 `change`。
+- 非 `custom` 时隐藏 `gravatarSourceCustom` 对应的 `.typecho-option`。
+- 隐藏使用 `hidden`，不禁用输入控件，确保当前值仍随原生表单提交。
+- 页面初始化时按当前已保存值执行一次。
+- 当分类本身被隐藏时，联动状态不得被重置。
+
+该联动是额外体验优化，不改变现有配置保存语义。
+
+## 8. CSS 实施步骤
+
+所有样式写在 [public/admin/theme-config.css](public/admin/theme-config.css)，并严格限制在以下作用域：
+
+- `.jj-theme-config-column`
+- `.jj-theme-config`
+- `.jj-theme-config-shell`
+- `.jj-theme-config-nav`
+- `.jj-theme-config-main`
+- `.jj-theme-config-panel`
+- `.jj-theme-config-actions`
+- `.jj-theme-config-tab`
+
+禁止使用未加作用域的 `form`、`label`、`input`、`button`、`ul`、`li` 等全局选择器，防止影响 Typecho 其他后台页面。
+
+### 8.1 桌面布局
+
+宽屏采用：
+
+- shell：CSS Grid。
+- 导航宽度：220px–240px。
+- 导航 `position: sticky`，顶部保留 Typecho 后台头部适当间距。
+- 内容区最小宽度为 0，避免 textarea 导致横向溢出。
+- panel 使用浅色卡片背景、边框、圆角和适当内边距。
+- 分类按钮有默认、悬停、聚焦和当前态。
+- 保存按钮区跨内容区域底部，可使用 `position: sticky`，但不得遮挡任何输入或错误消息。
+
+### 8.2 平板和移动端
+
+断点应基于配置区可用宽度，不固定写设备型号。
+
+建议断点：
+
+- `960px`：缩窄导航列，适度减小间距。
+- `720px`：shell 改为单列；导航改成顶部横向滚动列表。
+- `480px`：panel 内边距缩小，输入控件宽度为 100%，保存按钮铺满可用宽度。
+
+移动端导航要求：
+
+- 可横向滚动。
+- 当前 tab 滚动到可见位置。
+- 不折断分类标题。
+- 不覆盖保存按钮和底部版权区。
+
+### 8.3 表单控件
+
+仅在配置页作用域内优化现有 Typecho 控件：
+
+- Text、Select、Textarea 使用一致宽度和高度。
+- Textarea 支持垂直缩放。
+- Radio 仍保留 Typecho 原生结构。
+- `.description` 与 `.message.error` 保持可读性，错误消息不得被隐藏。
+- 保存按钮保留 Typecho 的 `btn primary` 类和提交语义。
+
+### 8.4 无增强降级
+
+增强前不得隐藏 `.typecho-option`。
+
+所有关键布局/隐藏规则必须以 `.jj-theme-config-enhanced` 开头，例如：
 
 ```css
-@media (max-width: 960px) {
-  .theme-config-layout {
-    grid-template-columns: 180px minmax(0, 1fr);
-  }
-}
-
-@media (max-width: 640px) {
-  .theme-config-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .theme-config-nav {
-    position: static;
-  }
+.jj-theme-config-enhanced .jj-theme-config-panel[hidden] {
+    display: none;
 }
 ```
 
-响应式只影响容器布局，不应通过脚本删除表单项、重新生成输入框或绕过原生提交。
+因此 CSS 可加载但 JS 未成功运行时，原始表单仍完整显示。
 
-## 推荐落地方案
+## 9. PHP 资源挂载实施要点
 
-建议优先采用主题内自定义表单元素，不先引入插件：
+在 [src/functions/theme-config.php](src/functions/theme-config.php) 中输出资源时：
 
-1. **第一阶段**：保留现有字段，将它们按用途拆分为分组，自定义分组和卡片结构。
-2. **第二阶段**：新增可复用的自定义 Element，例如开关、图片选择器、复合配置组件。
-3. **第三阶段**：为配置页注入局部 CSS/JS，实现左侧导航、响应式、联动和预览。
-4. **只有确需独立后台路由时**：再考虑插件或独立后台入口，不把插件作为常规界面美化方案。
+1. 保留全部现有 `addInput()`，只在现有字段之后追加资源节点。
+2. 使用 `Layout('link', ...)`，`rel="stylesheet"`，并设置正确的闭合方式。
+3. 使用 `Layout('script', ...)`，强制输出开始和结束标签，不要输出自闭合 `<script />`。
+4. 使用 `defer` 或 `DOMContentLoaded`，确保 Typecho 后追加的保存按钮也已经存在。
+5. 不把 CSS/JS 写进某个字段的 `description`。
+6. 不改变 `form` 的 `action`、`method` 和 `enctype`。
+7. 不创建额外隐藏配置字段，否则 Typecho 会把它纳入主题设置值并写入数据库。
 
-如果要同时满足“左侧导航切换右侧内容”和“保存后停留在当前分组”，必须保存导航状态（例如 hash 或 `sessionStorage`），但不需要把主题配置数据写入额外表。
+资源标签应有可识别类名或 data 属性，便于排查，但脚本不能依赖资源标签顺序之外的偶然 DOM 结构。
 
-## 验证清单
+## 10. 建议实施顺序
 
-- 桌面宽屏、平板和手机宽度下均能读取、聚焦和保存字段。
-- 新增、删除分组时不丢失字段名和默认值。
-- 切换主题前后不影响表单提交。
-- 升级 Typecho 后核对后台 DOM 选择器。
-- 测试所有输入类型：Text、Textarea、Select、Radio。
-- 测试保存失败、必填校验和浏览器自动回填。
-- 不使用原生 SQL；主题配置仍由 Typecho 官方设置机制读写。
+按以下顺序逐项完成并提交，避免布局工作掩盖字段保存回归：
+
+1. 在 PHP 中为表单增加标记并挂载静态 CSS/JS。
+2. 运行构建，确认两个静态资源进入 `dist/admin/`。
+3. 先实现 JavaScript 的字段索引、shell 和分类移动。
+4. 验证所有 20 个字段仍然存在、每个字段只出现一次。
+5. 实现单分类显示、切换、hash/sessionStorage 恢复。
+6. 实现错误分类定位和键盘导航。
+7. 实现头像源条件显示。
+8. 最后补桌面、平板、移动端 CSS。
+9. 做降级测试、保存测试和 PHP/CSS/JS 验证。
+
+## 11. 验收标准
+
+### 11.1 字段完整性
+
+- 当前 20 个配置字段全部只能出现一次。
+- 未分类字段自动进入“其他设置”。
+- 分类切换后字段的 `name`、值、输入类型和顺序不变。
+- 保存按钮仅有一个，且仍由 Typecho 原生表单提交。
+- 隐藏分类和隐藏的自定义头像字段值仍会随保存提交。
+
+### 11.2 交互
+
+- 初始只显示一个分类。
+- 点击任何导航项只切换对应内容，不刷新页面。
+- 刷新后优先恢复 URL 中或 sessionStorage 中的分类。
+- 保存后重新回到保存前分类。
+- `gravatarSource=custom` 时显示自定义头像前缀；其它值时隐藏。
+- 校验错误发生时自动打开包含错误的分类。
+- 键盘可完成所有分类切换。
+
+### 11.3 响应式
+
+至少验证以下可用宽度：
+
+- 1440px：左侧纵向导航。
+- 1024px：左侧纵向导航且内容无溢出。
+- 768px：按实现断点切换布局，内容可完整操作。
+- 375px：顶部横向导航、字段与保存按钮单列，不出现页面级横向滚动。
+
+测试时还要检查浏览器 200% 缩放。
+
+### 11.4 降级和兼容
+
+- 禁用 JavaScript 后，所有原始配置项仍完整平铺并可保存。
+- `theme-config.css` 404 时，仅失去美化，不影响分类脚本和表单保存；若脚本依赖 CSS，则必须修正。
+- `theme-config.js` 404 时，不得只显示部分字段。
+- 浏览器控制台无未捕获异常。
+- Typecho 1.3.0 + PHP 8.2 下可渲染和保存。
+- 不影响后台其它页面、前台页面和其它主题。
+- 不增加数据库查询、接口请求或页面数据提交。
+
+## 12. 验证命令
+
+在仓库根目录执行：
+
+```bash
+pnpm check
+pnpm build
+```
+
+项目已知 `pnpm build` 可能返回非零状态，应同时检查以下产物是否真实生成且内容正确：
+
+```text
+dist/functions/theme-config.php
+dist/admin/theme-config.css
+dist/admin/theme-config.js
+```
+
+PHP 语法检查必须在 Typecho 容器中运行：
+
+```bash
+docker run --rm -v "<repo>:/work" -w /work joyqi/typecho:1.3.0-php8.2-apache sh -c "php -l src/functions/theme-config.php"
+docker run --rm -v "<repo>:/work" -w /work joyqi/typecho:1.3.0-php8.2-apache sh -c "php -l dist/functions/theme-config.php"
+```
+
+UTF-8 检查由构建流程自动执行；不得出现 U+FFFD 或“锟”。
+
+## 13. 手工回归测试
+
+使用 SQLite 环境完成页面级测试即可覆盖本任务的前端行为；本任务不修改数据库逻辑，无需重复实现三套数据库专项测试。
+
+1. 启动 SQLite Docker 环境并打开后台主题设置页。
+2. 逐个分类检查所有字段、标题和说明。
+3. 每个字段填写独特值并保存，保存后重新进入配置页检查值。
+4. 修改分类后保存，确认保存后恢复该分类。
+5. 文本框、文本域、Select、Radio 各测试一次。
+6. `gravatarSource` 遍历预设值和 `custom`，确认联动正确。
+7. 通过浏览器开发者工具给一个字段制造 Typecho 校验错误，或使用仓库现有验证场景，确认错误分类自动打开。
+8. 使用键盘 Tab、方向键、Home、End 完成导航。
+9. 验证 1440px、1024px、768px、375px 和 200% 缩放。
+10. 禁用 JavaScript 后刷新，确认 20 个字段全部可见并可保存。
+11. 打开文章、评论、前台首页和后台其他设置页，确认样式未污染。
+
+## 14. 完成定义
+
+同时满足以下条件才算完成：
+
+- 计划中的两个静态资源已添加。
+- `theme-config.php` 只增加资源挂载和表单标记，没有改变任何字段定义或保存行为。
+- 当前配置项全部分类，默认只显示一个分类。
+- 保存、校验、错误回显、分类恢复、键盘操作和响应式布局均通过。
+- JavaScript 失败时完整退回原生表单。
+- `pnpm check`、构建产物检查和 PHP `php -l` 通过。
+- 没有新增依赖、插件、原生 SQL、前台资源耦合或 Typecho 核心修改。
