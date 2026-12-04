@@ -37,6 +37,24 @@
 			fields: ["isOpenDocSearch", "docSearchAppId", "docSearchApiKey", "docSearchIndexName"]
 		},
 		{
+			id: "seo",
+			title: "SEO 设置",
+			fields: [
+				"siteSubtitle",
+				"seoShareImage",
+				"seoOrgName",
+				"seoOrgType",
+				"seoOrgLogo",
+				"seoJsonLd",
+				"seoVerifyBaidu",
+				"seoVerifyGoogle",
+				"seoVerifyBing",
+				"robots",
+				"seoNoindexPages",
+				"seoSitemapUrl"
+			]
+		},
+		{
 			id: "site-info",
 			title: "站点信息",
 			fields: ["filing", "address", "customCopyright"]

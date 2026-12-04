@@ -662,10 +662,10 @@ if ($_SERVER['SCRIPT_NAME'] == __TYPECHO_ADMIN_DIR__ . 'write-post.php' || $_SER
         if ($_SERVER['SCRIPT_NAME'] == __TYPECHO_ADMIN_DIR__ . 'write-post.php') {
 
             //自定义文章缩略图
-            $thumb = new Typecho_Widget_Helper_Form_Element_Text('thumb', null, null, _t('自定义缩略图'), _t('输入缩略图地址(仅文章有效)<style>.wmd-button-row {height:auto;}</style>'));
+            $thumb = new Typecho_Widget_Helper_Form_Element_Text('thumb', null, null, _t('自定义缩略图'), _t('输入完整或站点可访问的缩略图地址。'));
             $layout->addItem($thumb);
             //文章内容标题图
-            $titleImg = new Typecho_Widget_Helper_Form_Element_Text('titleImg', null, null, _t('自定义文章内容标题图'), _t('输入文章内容标题图地址(仅文章有效)<style>.wmd-button-row {height:auto;}</style>'));
+            $titleImg = new Typecho_Widget_Helper_Form_Element_Text('titleImg', null, null, _t('自定义文章内容标题图'), _t('输入文章内容顶部标题图地址。'));
             $layout->addItem($titleImg);
         }
         // 文章主题
@@ -685,7 +685,8 @@ if ($_SERVER['SCRIPT_NAME'] == __TYPECHO_ADMIN_DIR__ . 'write-post.php' || $_SER
  */
 function getArticleTitleImg($that)
 {
-    return $that->fields->titleImg;
+    $fields = parseFields($that->fields);
+    return isset($fields['titleImg']) ? $fields['titleImg'] : '';
 }
 
 /**
@@ -1947,12 +1948,14 @@ function getArticleDetailRecommended()
         return null;
     }
 
+    $fields = parseFields($cidArticle->fields);
+
     return array(
         'cid' => $cidArticle->cid,
         'title' => $cidArticle->title,
         'permalink' => $cidArticle->permalink,
         'date' => $cidArticle->created,
-        'thumb' => $cidArticle->fields->thumb
+        'thumb' => isset($fields['thumb']) ? $fields['thumb'] : ''
     );
 }
 

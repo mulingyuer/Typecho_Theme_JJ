@@ -300,6 +300,126 @@ function themeConfig($form)
     );
     $form->addInput($docSearchIndexName);
 
+    // ============ SEO ============
+    $siteSubtitle = new \Typecho\Widget\Helper\Form\Element\Text(
+        'siteSubtitle',
+        null,
+        '',
+        _t('站点副标题'),
+        _t('仅用于首页标题，留空则首页标题只输出站点名')
+    );
+    $form->addInput($siteSubtitle);
+
+    $seoShareImage = new \Typecho\Widget\Helper\Form\Element\Text(
+        'seoShareImage',
+        null,
+        '',
+        _t('全站默认分享图'),
+        _t('OG/Twitter/结构化数据在未配置文章缩略图时使用，需以 http(s):// 开头的绝对地址')
+    );
+    $form->addInput($seoShareImage);
+
+    $seoOrgName = new \Typecho\Widget\Helper\Form\Element\Text(
+        'seoOrgName',
+        null,
+        '',
+        _t('站点/组织名称'),
+        _t('用于结构化数据的作者或发布者身份，留空则使用站点名')
+    );
+    $form->addInput($seoOrgName);
+
+    $seoOrgType = new \Typecho\Widget\Helper\Form\Element\Select(
+        'seoOrgType',
+        array(
+            'organization' => _t('组织（Organization）'),
+            'person' => _t('个人（Person）'),
+        ),
+        'organization', _t('站点身份类型'), _t('结构化数据 publisher 的身份类型')
+    );
+    $form->addInput($seoOrgType);
+
+    $seoOrgLogo = new \Typecho\Widget\Helper\Form\Element\Text(
+        'seoOrgLogo',
+        null,
+        '',
+        _t('站点/组织 Logo'),
+        _t('需为与站点同源的绝对 http(s) 地址，留空则结构化数据不输出 logo')
+    );
+    $form->addInput($seoOrgLogo);
+
+    $seoJsonLd = new \Typecho\Widget\Helper\Form\Element\Radio(
+        'seoJsonLd',
+        array(
+            'off' => _t('关闭'),
+            'on' => _t('开启'),
+        ),
+        'on', _t('输出 JSON-LD 结构化数据'), _t('默认开启，关闭后不再输出 WebSite/BlogPosting 等结构化数据')
+    );
+    $form->addInput($seoJsonLd);
+
+    $seoVerifyBaidu = new \Typecho\Widget\Helper\Form\Element\Text(
+        'seoVerifyBaidu',
+        null,
+        '',
+        _t('百度站长验证'),
+        _t('仅填写验证码，留空不输出')
+    );
+    $form->addInput($seoVerifyBaidu);
+
+    $seoVerifyGoogle = new \Typecho\Widget\Helper\Form\Element\Text(
+        'seoVerifyGoogle',
+        null,
+        '',
+        _t('Google 站长验证'),
+        _t('仅填写验证码，留空不输出')
+    );
+    $form->addInput($seoVerifyGoogle);
+
+    $seoVerifyBing = new \Typecho\Widget\Helper\Form\Element\Text(
+        'seoVerifyBing',
+        null,
+        '',
+        _t('Bing 站长验证'),
+        _t('仅填写验证码，留空不输出')
+    );
+    $form->addInput($seoVerifyBing);
+
+    $seoNoindex = new \Typecho\Widget\Helper\Form\Element\Checkbox(
+        'robots',
+        array(
+            'home' => _t('首页'),
+            'post' => _t('文章页'),
+            'page' => _t('独立页'),
+            'category' => _t('分类页'),
+            'tag' => _t('标签页'),
+            'search' => _t('搜索页'),
+            'author' => _t('作者页'),
+            'date' => _t('日期归档页'),
+        ),
+        array(),
+        _t('noindex 页面'),
+        _t('勾选后对应页面输出 noindex,follow，默认全部可索引（不勾选）')
+    );
+    $form->addInput($seoNoindex);
+
+    $seoNoindexPages = new \Typecho\Widget\Helper\Form\Element\Text(
+        'seoNoindexPages',
+        null,
+        '',
+        _t('不索引的独立页 slug'),
+        _t('英文逗号分隔，命中的独立页（如通知页）输出 noindex,follow；留空则按页面类型规则处理')
+    );
+    $form->addInput($seoNoindexPages);
+
+    $seoSitemapUrl = new \Typecho\Widget\Helper\Form\Element\Text(
+        'seoSitemapUrl',
+        null,
+        '',
+        _t('自定义 sitemap 地址'),
+        _t('覆盖 robots.txt 中的 Sitemap 地址，留空则使用 AutoSitemap 自动发现的地址')
+    );
+    $form->addInput($seoSitemapUrl);
+
     // 分类化配置页静态资源（非输入项，仅负责输出 link/script 标签）
     $cssUrl = headEscape(themeResourceUrl('/admin/theme-config.css'));
     $jsUrl = headEscape(themeResourceUrl('/admin/theme-config.js'));
