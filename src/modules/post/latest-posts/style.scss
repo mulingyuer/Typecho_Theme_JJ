@@ -42,6 +42,13 @@
 	color: var(--jj-latest-posts-item-title);
 	@include multi-line(2);
 }
+.latest-posts-item-excerpt {
+	margin-top: 2px;
+	color: var(--jj-latest-posts-item-other);
+	font-size: 13px;
+	line-height: 18px;
+	@include one-line();
+}
 .latest-posts-item-other {
 	margin-top: 6px;
 	color: var(--jj-latest-posts-item-other);

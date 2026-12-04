@@ -211,7 +211,96 @@ function getLikeCount($that)
     if (empty($linkCount)) {
         return 0;
     }
-    return $linkCount;
+    return intval($linkCount);
+}
+
+/**
+ * @description: 把正文 HTML 清成侧栏可展示的纯文本摘要：短代码/Markdown 结构先去掉，再合并空白、按 UTF-8 截断。
+ * 复用 Widget 已加载的 excerpt（官方 <!--more--> 之前的正文）或原始 text，不触发额外查询；无有效内容时返回空串，由调用方决定是否输出节点。
+ * @param mixed $post 归档对象（Widget_Abstract_Contents）
+ * @param int|mixed $length 最大字符数
+ * @return string
+ */
+function getLatestPostExcerpt($post, $length = 60)
+{
+    $limit = max(1, intval($length));
+    if (!is_object($post)) {
+        return '';
+    }
+
+    // 官方 excerpt（<!--more--> 之前的正文 HTML）；列表 Widget 取不到时回落原始 text
+    $html = '';
+    try {
+        $html = (string) @$post->excerpt;
+    } catch (\Throwable $e) {
+        $html = '';
+    }
+    if (!is_string($html) || $html === '') {
+        try {
+            $html = (string) @$post->text;
+        } catch (\Throwable $e) {
+            $html = '';
+        }
+    }
+    if (!is_string($html) || $html === '') {
+        return '';
+    }
+
+    // 脚本和样式内容不属于正文，必须连同标签一起移除
+    $html = preg_replace('/<(script|style)\b[^>]*>.*?(?:<\/\1\s*>|$)/isu', ' ', $html);
+    if (!is_string($html)) {
+        return '';
+    }
+    // 主题回复可见短代码与 more 标记清成空白，避免 "[hide]…[/hide]"、"<!--more-->" 原样出现在侧栏
+    $html = preg_replace('/\[hide(?:at)?\](.*?)\[\/hide\]/is', ' ', $html);
+    $html = str_replace(array('[hide]', '[hideat]', '[/hide]', '<!--more-->', '<!--markdown-->'), ' ', is_string($html) ? $html : '');
+    // Markdown / BBCode 结构标记在纯文本中不作为正文展示：去标记保留文字内容
+    $html = preg_replace('/!\[[^\]]*\]\([^)]*\)/u', ' ', is_string($html) ? $html : '');
+    $html = preg_replace('/\[([^\]]*)\]\([^)]*\)/u', '$1', is_string($html) ? $html : '');
+    // 只清理标签之外的结构标记（HTML 标签内的属性声明不能动）
+    $parts = preg_split('/(<[^>]*>)/', is_string($html) ? $html : '', -1, PREG_SPLIT_DELIM_CAPTURE);
+    if (is_array($parts)) {
+        foreach ($parts as $index => $part) {
+            if ($index % 2 === 1 || $part === '') {
+                continue;
+            }
+            $part = str_replace('***', ' ', $part);
+            $part = preg_replace('/[*_`~|>!]/u', ' ', $part);
+            $parts[$index] = $part;
+        }
+        $html = implode('', $parts);
+    } else {
+        $html = '';
+    }
+
+    if (!is_string($html)) {
+        $html = '';
+    }
+    // 标签整体替换为空白（含其内部属性），避免相邻两段文字被无分隔拼接
+    $plain = preg_replace('/<[^>]*>/u', ' ', $html);
+    $plain = is_string($plain) ? $plain : '';
+    $text = trim(html_entity_decode(strip_tags($plain), ENT_QUOTES, 'UTF-8'));
+    $text = trim(preg_replace('/\s+/u', ' ', $text));
+
+    if ($text === '') {
+        return '';
+    }
+    if (function_exists('mb_strlen') && function_exists('mb_substr')) {
+        if (mb_strlen($text, 'UTF-8') <= $limit) {
+            return $text;
+        }
+        $contentLength = max(0, $limit - 1);
+        return mb_substr($text, 0, $contentLength, 'UTF-8') . '…';
+    }
+
+    $matches = array();
+    if (!preg_match_all('/./us', $text, $matches)) {
+        return '';
+    }
+    if (count($matches[0]) <= $limit) {
+        return $text;
+    }
+    return implode('', array_slice($matches[0], 0, max(0, $limit - 1))) . '…';
 }
 
 /**
