@@ -10,7 +10,7 @@
 import "./style.scss";
 import { dataStore } from "@/store/data";
 import { watch } from "vue";
-import FixedDocSearch from "../docsearch";
+import FixedDocSearch from "./docsearch";
 
 /** 返回顶部 */
 class BackTop {
@@ -73,4 +73,4 @@ class BackTop {
 new BackTop();
 
 /** docsearch */
-const docsearch = new FixedDocSearch();
+export const fixedDocSearch = new FixedDocSearch();

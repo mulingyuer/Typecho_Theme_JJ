@@ -1251,56 +1251,6 @@ function getOs($agent)
     echo $os;
 }
 
-// docsearch
-function setDocSearchCookie()
-{
-    $options = Helper::options();
-    $open = $options->isOpenDocSearch === 'on';
-    if (!$open) {
-        return;
-    }
-
-    $key = 'jj_docsearch';
-    $data = array(
-        'appid' => $options->docSearchAppId,
-        'apiKey' => $options->docSearchApiKey,
-        'indexName' => $options->docSearchIndexName,
-    );
-    $content = json_encode($data);
-    $one_week = 60 * 60 * 24 * 7; // 1周
-    $expire = time() + 60 * 60 * 24 * 365; // 1年
-    $path = '/';
-    $domain = $_SERVER['HTTP_HOST'];
-    $secure = isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
-    $httpOnly = false;
-    $needSet = false; //是否需要设置cookie
-
-    if (isset($_COOKIE[$key])) {
-        $decodedCookie = json_decode($_COOKIE[$key], true);
-
-        //cookie不对或者为空、内部数据不对
-        if (empty($decodedCookie) || !isset($decodedCookie['creationTime'])) {
-            $needSet = true;
-        } else {
-            $cookieCreationTime = $decodedCookie['creationTime'];
-            $remainingTime = $expire - $cookieCreationTime;
-            // 有效期是否不够一周
-            if ($remainingTime <= $one_week) {
-                $needSet = true;
-            }
-        }
-    } else {
-        $needSet = true;
-    }
-
-    //设置cookie
-    if ($needSet) {
-        $data['creationTime'] = time();
-        $content = json_encode($data);
-        setcookie($key, $content, $expire, $path, $domain, $secure, $httpOnly);
-    }
-}
-
 /**
  * @description: 转换千分位分隔符
  * @param {*} $val

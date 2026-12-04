@@ -78,7 +78,6 @@ if (
   <?php if ($docSearchAppId !== '' && preg_match('/^[a-z0-9]+$/i', $docSearchAppId)): ?>
     <link rel="preconnect" href="https://<?php echo headEscape(strtolower($docSearchAppId)); ?>-dsn.algolia.net" crossorigin />
   <?php endif; ?>
-  <?php setDocSearchCookie(); ?>
 <?php endif; ?>
 
 

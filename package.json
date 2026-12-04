@@ -20,8 +20,8 @@
 		"release": "run-s update-version build build-zip"
 	},
 	"dependencies": {
-		"@docsearch/css": "3.6.1",
-		"@docsearch/js": "3.6.1",
+		"@docsearch/css": "5.2.0",
+		"@docsearch/js": "5.2.0",
 		"@floating-ui/dom": "^1.6.10",
 		"@shikijs/themes": "4.6.0",
 		"axios": "^1.6.8",
