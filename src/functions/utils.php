@@ -649,6 +649,27 @@ function getFooterViewData($page)
 }
 
 /**
+ * @description: 生成文章 / 独立页编辑后台主题字段专用样式的 link 元素。
+ * Typecho 后台只渲染 Element 类字段，直接 addItem 的布局项会被丢弃，
+ * 因此样式需挂到第一个字段容器内输出；display:none 不影响外链样式表加载。
+ * @return \Typecho\Widget\Helper\Layout
+ */
+function themeCustomFieldStyles()
+{
+    $link = new \Typecho\Widget\Helper\Layout(
+        'link',
+        array(
+            'rel' => 'stylesheet',
+            'href' => headEscape(themeResourceUrl('/admin/custom-fields.css')),
+            'class' => 'jj-custom-fields-css',
+            'style' => 'display:none'
+        )
+    );
+    $link->setClose(true);
+    return $link;
+}
+
+/**
  * @description: 自定义关键字
  * @Date: 2023-03-22 20:28:04
  * @Author: mulingyuer
@@ -658,22 +679,34 @@ if ($_SERVER['SCRIPT_NAME'] == __TYPECHO_ADMIN_DIR__ . 'write-post.php' || $_SER
     {
         global $markdownThemeMap;
         global $markdownHighlightMap;
+
+        // 文章第一个字段挂载样式；独立页无文章专属字段，退到 markdownTheme
+        $first = null;
+
         //文章独享关键字
         if ($_SERVER['SCRIPT_NAME'] == __TYPECHO_ADMIN_DIR__ . 'write-post.php') {
 
             //自定义文章缩略图
             $thumb = new Typecho_Widget_Helper_Form_Element_Text('thumb', null, null, _t('自定义缩略图'), _t('输入完整或站点可访问的缩略图地址。'));
+            $thumb->input->setAttribute('class', 'text jj-cf-input');
+            $first = $thumb;
             $layout->addItem($thumb);
             //文章内容标题图
             $titleImg = new Typecho_Widget_Helper_Form_Element_Text('titleImg', null, null, _t('自定义文章内容标题图'), _t('输入文章内容顶部标题图地址。'));
+            $titleImg->input->setAttribute('class', 'text jj-cf-input');
             $layout->addItem($titleImg);
         }
         // 文章主题
         $markdownTheme = new Typecho_Widget_Helper_Form_Element_Select('markdownTheme', $markdownThemeMap, 'juejin', _t('文章主题'), _t('默认使用掘金主题'));
+        $markdownTheme->input->setAttribute('class', 'jj-cf-select');
         $layout->addItem($markdownTheme);
         // 代码高亮（由 shiki 渲染，选中值作为 data-code-theme 输出到正文容器）
         $highlightTheme = new Typecho_Widget_Helper_Form_Element_Select('highlightTheme', $markdownHighlightMap, null, _t('文章代码块主题'), _t('由 shiki 按需加载对应主题：文章主题自带配套的高亮，若有定制需求可自行选择，否则保持"无"即可。'));
+        $highlightTheme->input->setAttribute('class', 'jj-cf-select');
         $layout->addItem($highlightTheme);
+
+        $first = $first ?? $markdownTheme;
+        $first->container->addItem(themeCustomFieldStyles());
     }
 }
 

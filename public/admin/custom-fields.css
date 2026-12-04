@@ -1,0 +1,36 @@
+/*!
+ * 文章 / 独立页编辑后台自定义字段兼容样式（Typecho 1.3）
+ * 作用域仅限后台「自定义字段」面板内的主题字段，不影响前台与其他后台页面。
+ * 由 src/functions/utils.php 的 themeFields() 随字段一起输出 link 引入。
+ */
+
+/* 后台原生 .typecho-post-area .description 带 margin-top:-.5em，会与上一个控件叠加。
+   这里以主题字段类名为限定，恢复正常的说明间距。 */
+.typecho-post-area #custom-field .field-value .jj-cf-input + .description,
+.typecho-post-area #custom-field .field-value .jj-cf-select + .description {
+	margin-top: 0.4em;
+}
+
+/* 字段值列是 flex 容器，内层容器默认收缩到内容宽。命中本主题字段容器并撑满剩余宽度，
+   否则长 URL 输入框只有约 180px。用 :has() 限定，不影响其他字段或用户自定义字段。 */
+.typecho-post-area #custom-field .field-value > div:has(> .jj-cf-input) {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+/* 文本输入框在字段值列内自适应宽度，过长的 URL 不必横向滚动 */
+.typecho-post-area #custom-field .field-value .jj-cf-input {
+	width: 100%;
+	max-width: 460px;
+}
+
+/* 下拉框保持后台原生高度，仅约束不溢出字段列 */
+.typecho-post-area #custom-field .field-value .jj-cf-select {
+	max-width: 100%;
+}
+
+@media (max-width: 575px) {
+	.typecho-post-area #custom-field .field-value .jj-cf-input {
+		max-width: 100%;
+	}
+}
