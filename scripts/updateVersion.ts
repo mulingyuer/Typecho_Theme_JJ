@@ -8,7 +8,7 @@
  * 怎么可能会有bug！！！
  */
 import { readFileSync, writeFileSync } from "fs";
-import { resolve } from "path";
+import { fileURLToPath } from "url";
 
 /** package.json type */
 interface PackageData {
@@ -16,35 +16,64 @@ interface PackageData {
 	version: string;
 }
 
+/** 语义版本号校验（与 bumpp 输出格式一致：主.次.补丁，可带预发布/构建后缀） */
+const SEMVER_REG = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
+
 /** package.json文件路径 */
-const packagePath = resolve(__dirname, "../package.json");
+const packagePath = fileURLToPath(new URL("../package.json", import.meta.url));
 /** 主题首页模板文件路径（源码） */
-const themeEntryPath = resolve(__dirname, "../src/pages/home/home.php");
+const themeEntryPath = fileURLToPath(new URL("../src/pages/home/home.php", import.meta.url));
 
 /** 获取package.json文件中的version字段 */
-function getVersion() {
+function getVersion(): string {
+	let fileStr: string;
 	try {
-		const fileStr = readFileSync(packagePath, "utf-8");
-		const data: PackageData = JSON.parse(fileStr);
-		return data.version ?? "";
+		fileStr = readFileSync(packagePath, "utf-8");
 	} catch (error) {
-		console.error("获取package.json中的version失败：", error);
-		return "";
+		console.error("❌：读取 package.json 失败：", error);
+		process.exit(1);
 	}
+
+	let data: PackageData;
+	try {
+		data = JSON.parse(fileStr) as PackageData;
+	} catch (error) {
+		console.error("❌：解析 package.json 失败：", error);
+		process.exit(1);
+	}
+
+	const version = typeof data.version === "string" ? data.version.trim() : "";
+	if (!SEMVER_REG.test(version)) {
+		console.error(`❌：package.json 中的版本号无效或为空：${JSON.stringify(data.version)}`);
+		process.exit(1);
+	}
+
+	return version;
 }
 
 /** 替换主题index.php中的版本号 */
-function replaceThemeVersion(version: string) {
+function replaceThemeVersion(version: string): void {
+	let fileStr: string;
 	try {
-		let fileStr = readFileSync(themeEntryPath, "utf-8");
-		const reg = /@version\s.*/;
+		fileStr = readFileSync(themeEntryPath, "utf-8");
+	} catch (error) {
+		console.error(`❌：读取主题文件失败：${themeEntryPath}`, error);
+		process.exit(1);
+	}
+
+	const reg = /@version\s.*/;
+	if (!reg.test(fileStr)) {
+		console.error(`❌：主题文件中未找到 @version 占位符：${themeEntryPath}`);
+		process.exit(1);
+	}
+
+	try {
 		fileStr = fileStr.replace(reg, `@version ${version}`);
-		// 更新文件
 		writeFileSync(themeEntryPath, fileStr, "utf-8");
 		console.log(`✅ 更新主题版本号成功，新版本为：${version}`);
 	} catch (error) {
-		console.error("替换主题index.php中的版本号失败：", error);
-		return "";
+		console.error("❌：写入主题文件失败：", error);
+		process.exit(1);
 	}
 }
 

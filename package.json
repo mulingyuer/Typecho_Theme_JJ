@@ -15,8 +15,9 @@
 		"check": "run-p lint format:check",
 		"fix": "run-s lint:fix format",
 		"compress:emoji": "node scripts/compressEmoji.mjs",
-		"update-version": "bumpp --no-commit --no-tag --no-push && ts-node -P scripts/tsconfig.json scripts/updateVersion.ts",
-		"build-zip": "ts-node -P scripts/tsconfig.json scripts/zip.ts",
+		"typecheck": "tsc --noEmit -p scripts/tsconfig.json",
+		"update-version": "bumpp --no-commit --no-tag --no-push && node --experimental-strip-types scripts/updateVersion.ts",
+		"build-zip": "node --experimental-strip-types scripts/zip.ts",
 		"release": "run-s update-version build build-zip"
 	},
 	"dependencies": {
@@ -52,7 +53,6 @@
 		"oxlint": "^1.83.0",
 		"sass-embedded": "^1.104.1",
 		"sharp": "^0.35.5",
-		"ts-node": "^10.9.2",
 		"typescript": "^7.0.2",
 		"vite": "^8.3.0"
 	},

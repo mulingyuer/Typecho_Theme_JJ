@@ -50,7 +50,7 @@
 - Vite 8（rolldown）多页面构建 + 自定义插件 [vite/plugin/theme-assembler.ts](../vite/plugin/theme-assembler.ts)
 - 包管理：**pnpm 12.5.1**（以 pnpm-lock.yaml 为准，禁用 npm/yarn）
 - Lint/格式化：**oxlint + oxfmt**（不引入 ESLint/Prettier）
-- 构建脚本：scripts/ 下 ts 文件经 ts-node 运行
+- 构建脚本：scripts/ 下 ts 文件由 Node.js 原生剥离类型运行（`node --experimental-strip-types scripts/*.ts`），不使用 ts-node
 
 ## 四、架构设计
 
