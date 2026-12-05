@@ -10,7 +10,7 @@ Typecho 主题-《高仿掘金》
 
 ## 主题预览
 
-![主题截图](./public/screenshot.png)
+![主题截图](./faq/预览图.png)
 
 ## 运行与兼容说明
 
