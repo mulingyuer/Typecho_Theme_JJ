@@ -1547,11 +1547,8 @@ function getHomeRecommendedArticleList()
         if (empty($cidArticle) || !$cidArticle->have()) {
             continue;
         }
-        // 只展示已发布的文章，草稿 / 私密 / 独立页 / 回收站内容不进入卡片
+        // 仅限定内容类型为文章，避免独立页进入推荐；草稿 / 私密 / 隐藏 / 回收站等状态一律不过滤
         if (isset($cidArticle->type) && $cidArticle->type !== 'post') {
-            continue;
-        }
-        if (isset($cidArticle->status) && $cidArticle->status !== 'publish') {
             continue;
         }
 
