@@ -2,155 +2,125 @@
 
 Typecho 主题-《高仿掘金》
 
-这是一个程序员风格的主题，是为了更好的文章阅读和分享知识！（可以话来点 Star 支持一下）
+一个程序员风格的主题，为更好的文章阅读和知识分享而设计。喜欢的话可以点个 Star 支持一下；交流探讨可以在作者博客留言。
 
-预览链接：[木灵鱼儿](https://www.mulingyuer.com)
-
-## 仓库镜像地址
-
-由于国内部分用户反馈github不方便查看，特意加了国内的Gitee地址。
-
-Gitee仓库：[Typecho_Theme_JJ](https://gitee.com/mulingyuer/Typecho_Theme_JJ)
-
-## FAQ 文档
-
-[《主题使用指南》](https://mulingyuer.github.io/Typecho_Theme_JJ/)
-
-## 安装注意
-
-> ⚠️ **主题解压/上传后，`usr/themes/` 下的目录名必须是 `Typecho_Theme_JJ`，不要改名。**
->
-> 主题内部分静态资源（如 copyright、links 页背景图）使用编译期写死的路径前缀 `/usr/themes/Typecho_Theme_JJ`。目录改名后这些资源会 404，导致图标、背景图无法显示。
-
-## 数据库兼容性
-
-主题所有数据库操作均走 Typecho 官方查询构造器（DAL），不含任何原生 SQL，因此天然兼容 Typecho 支持的三种数据库：
-
-- MySQL（5.7 / 8.0 均已验证）
-- PostgreSQL（16 已验证）
-- SQLite（已验证）
-
-本地开发环境可通过 Docker Compose 覆盖配置一键切换三种数据库做回归测试，详见 [docker/README.md](docker/README.md)。
-
-## 主题功能
-
-1. Vite + TypeScript 现代化构建
-2. 支持 Typecho 1.2
-3. 源码/产物分离的模块化架构（`src/` 开发，`dist/` 即完整主题）
-4. 响应式兼容到 320px 分辨率
-5. 提供 24 个文章主题，18 个代码高亮主题，支持代码行号，一键复制
-6. 本地化 B 站表情，重构多版设计，本次更加便于扩展更新
-7. 独立页也支持文章主题切换
-8. 优化了灯箱逻辑，体验更好
-9. 更加准确的分类菜单高亮
-10. 更好的定位跳转
-11. 新版的掘金 UI
-12. 搜索记录列表
-13. 文章列表加载支持无限加载和分页加载切换
-14. 更好的页面性能和 SEO
-15. 有彩蛋哦
-16. 高保真掘金目录树
-17. 支持 docsearch（需要自己申请 apiKey）
-18. 新增移动端目录树功能
-19. 新增文章置顶功能
-20. 新增首页右侧推荐文章功能（具体查看文档）
-21. 配套文章编辑器 [Typecho_Plugin_JJEditor](https://github.com/mulingyuer/Typecho_Plugin_JJEditor) 实现友链页样式编辑时预览
-22. 还有很多变化需细细品味
+- 预览站点：[木灵鱼儿](https://www.mulingyuer.com)
+- 使用指南：[主题使用指南（FAQ）](https://mulingyuer.github.io/Typecho_Theme_JJ/)
+- Gitee 镜像：[Typecho_Theme_JJ](https://gitee.com/mulingyuer/Typecho_Theme_JJ)（方便国内用户访问）
 
 ## 主题预览
 
-![pi7XRu4.png](https://s11.ax1x.com/2023/12/24/pi7XRu4.png)
+![主题截图](./public/screenshot.png)
 
-![pPcFxFP.png](https://s1.ax1x.com/2023/09/09/pPcFxFP.png)
+## 运行与兼容说明
 
-![pPcFqLd.png](https://s1.ax1x.com/2023/09/09/pPcFqLd.png)
+- **Typecho**：1.3.0
+- **PHP**：8.2
+- **数据库**：主题所有读写均通过 Typecho 官方查询构造器（DAL），不含任何主题层原生 SQL，因此与 Typecho 官方支持的三种数据库保持一致兼容：
+  - MySQL（5.7 / 8.0）
+  - PostgreSQL（16）
+  - SQLite
+  - 说明：Typecho 没有官方跨库迁移工具，切换数据库需要重装站点；主题设置保存在 Typecho 自身的 `typecho_options` 表中，不随站点文件迁移，换库或重装后需在「主题设置」重新配置。
 
-![pPcFOeA.png](https://s1.ax1x.com/2023/09/09/pPcFOeA.png)
+## 安装
 
-![pPcFXdI.png](https://s1.ax1x.com/2023/09/09/pPcFXdI.png)
+1. 下载发行版 [Typecho_Theme_JJ.zip](https://github.com/mulingyuer/Typecho_Theme_JJ/releases)，或把仓库 `dist/` 目录整体取出。
+2. 解压/上传到 Typecho 的 `usr/themes/` 下。
 
-![pPcFzJf.png](https://s1.ax1x.com/2023/09/09/pPcFzJf.png)
+> ⚠️ **主题目录名必须是 `Typecho_Theme_JJ`，不要改名。**
+>
+> 主题内部分静态资源（如版权、友链页背景图）使用编译期写死的路径前缀 `/usr/themes/Typecho_Theme_JJ`，改名后这些资源会 404。
 
-![pPckSW8.png](https://s1.ax1x.com/2023/09/09/pPckSW8.png)
+安装后在 Typecho 后台「外观 → 主题」启用，再到「主题设置」按站点情况配置。
 
-![pPckCQg.png](https://s1.ax1x.com/2023/09/09/pPckCQg.png)
+## 核心功能
 
-![pPckPyQ.png](https://s1.ax1x.com/2023/09/09/pPckPyQ.png)
+### 页面与呈现
 
-![pPck9SS.png](https://s1.ax1x.com/2023/09/09/pPck9SS.png)
+- 首页文章列表、文章页、独立页、分类 / 标签 / 作者 / 日期归档页、404、通知页（评论分页列表）和友链页。
+- 掘金高保真 UI，响应式布局，含移动端目录树。
+- 独立页同样支持文章主题切换。
 
-![pi7XWDJ.jpg](https://s11.ax1x.com/2023/12/24/pi7XWDJ.jpg)
+### 文章与代码
 
-## 相关插件
+- **24 个文章主题**（掘金、github、smartblue、cyanosis、v-green、vue-pro、arknights 等），可在「主题设置 → 默认文章和独立页主题」统一设置，也可在文章 / 独立页编辑页用自定义字段 `markdownTheme` 单独覆盖。
+- **18 个代码高亮主题**（shiki 渲染，按需加载）：文章主题自带配套高亮，另有自定义字段 `highlightTheme` 可单独指定，默认保持「无」。
+- 代码块支持**行号**与**一键复制**（含语言标签头）。
+- Markdown 增强：数学公式（KaTeX）、Mermaid 图表（仅在正文包含对应语法时按需加载）、任务清单 / 待办列表，图片灯箱、懒加载、外链处理。
+- 文章显示 **阅读时长**；目录树跟随阅读位置高亮并支持锚点定位。
 
-配套写了一个 Typecho 的掘金编辑器插件，推荐一起使用，体验更佳，支持文章主题和代码高亮在编辑时的预览效果，还支持友链页的特殊样式预览。（可以话来点 Star 支持一下）
+### 列表与交互
 
-[Typecho_Plugin_JJEditor](https://github.com/mulingyuer/Typecho_Plugin_JJEditor)
+- 文章列表支持**无限滚动**与**按钮翻页**切换，评论管理列表同步支持。
+- **文章置顶**（填写文章 cid 列表）、**首页右侧推荐文章**（最多 3 篇）、**文章详情页右侧推荐文章**（单篇），均可在「主题设置」配置；推荐文章需要给对应文章配置缩略图字段（`thumb` 或 `titleImg`）。
+- 搜索框支持**搜索历史**记录；可选接入 **DocSearch**（需自行申请 AppId / ApiKey / IndexName）。
+- 列表与侧栏加载支持**骨架屏**占位，减少无限滚动 / 分页切换时的布局跳动。
+- 文章工具条：点赞（Cookie 记录，最多 100 条）、评论区跳转、分享（微信扫码 / QQ / QQ 空间 / 新浪微博）、沉浸模式。
+- 分类菜单高亮更准确，页脚可配置备案信息与联系地址。
 
-## 参与开发
+### 评论
+
+- 评论列表与表单，评论回复楼层最高支持 999 层。
+- 内置**本地 B 站表情**面板，评论内容中的表情短链可渲染为图片。
+- 支持 `[hide]...[/hide]` 回复可见短代码（未登录 / 未回复时显示占位提示）。
+- 头像支持切换 Gravatar 源（Cravatar、WeAvatar、极客族、loli.net 等镜像或自定义前缀）。
+
+### 主题配置与 SEO
+
+- 后台「主题设置」可视化配置：head / body 自定义代码插入、备案信息、默认文章主题、翻页类型、头像源、版权声明、DocSearch、副标题与默认分享图等。
+- SEO：标题 / 描述 / 关键词、canonical、JSON-LD 结构化数据、robots 索引策略（可按页面类型或独立页 slug 设置 `noindex`）、百度 / Google / Bing 站长验证、站点 Sitemap 地址输出与 `robots.txt` 生成。
+- 文章版权声明支持自定义，配合所属插件可实现友链页样式编辑预览。
+
+## 配套插件
+
+推荐搭配掘金编辑器插件一起使用，可在编辑时预览文章主题、代码高亮效果，并支持友链页等特殊样式预览：
+
+- [Typecho_Plugin_JJEditor](https://github.com/mulingyuer/Typecho_Plugin_JJEditor)
+
+## 参与开发（可选）
+
+本节面向需要重新构建主题源码的贡献者；普通安装用户直接使用上面的 zip 包即可。
 
 ### 环境要求
 
-- **Node.js**：版本为 **24**（由根目录 [.node-version](.node-version) 文件定义）。推荐使用 [FNM](https://github.com/Schniz/fnm) 管理 Node 版本，进入项目目录时会自动切换。
-- **pnpm**：通过 **corepack** 管理，版本由 [package.json](package.json) 中的 `packageManager` 字段锁定。首次克隆项目后执行以下命令激活：
+- **Node.js**：由根目录 [.node-version](.node-version) 定义（当前为 24），推荐用 [FNM](https://github.com/Schniz/fnm) 管理版本。
+- **pnpm**：版本由 [package.json](package.json) 的 `packageManager` 字段锁定（当前 `pnpm@12.5.1`），可用 corepack 激活；依赖版本基准见 [pnpm-lock.yaml](pnpm-lock.yaml)。
 
-  ```bash
-  corepack enable
-  ```
-
-### 项目结构
+### 目录结构
 
 ```
-src/                    # 开发源码（按功能内聚组织）
-├── modules/            # 功能模块：php + ts + scss 同目录
-├── pages/              # 页面：模板 + 页面逻辑 + 页面样式
-├── functions/          # functions.php 按职责拆分
-├── styles/ utils/ ...  # 纯前端共享层
-scripts/                # 构建辅助脚本（版本号同步、zip 打包）
-vite/plugin/            # 自研 Vite 插件（主题组装器）
-public/                 # 静态资源（Vite publicDir，构建时拷贝到 dist/）
-dist/                   # 构建产物 = 完整 Typecho 主题（git 忽略）
+src/
+├── pages/          # 页面单元：PHP 模板 + 页面 TS + SCSS
+│   └── <name>/     # home → index.php，其余目录名即入口名
+├── modules/        # 可复用模块：PHP 模板 + TS + SCSS 同目录
+├── functions/      # PHP 助手：主题配置、SEO、评论、接口、公共函数
+├── components/     # Vue 交互组件
+├── store/ request/ api/ utils/   # 前端共享数据与请求层
+└── styles/         # 全局 SCSS
+public/             # 静态资源（原样拷贝到 dist/）
+vite/plugin/         # 自研 Vite 插件（主题组装器）
+scripts/            # 构建辅助脚本（版本号同步、zip 打包）
+dist/               # 构建产物 = 完整 Typecho 主题
 ```
 
-### 常用命令
+构建命令（与 [package.json](package.json) 脚本一致）：
 
 ```bash
 pnpm install        # 安装依赖
-pnpm dev            # 开发模式（vite watch 构建，含 PHP 变更同步）
-pnpm build          # 构建完整主题到 dist/（不更新版本号）
+pnpm dev            # 开发模式（vite watch 构建）
+pnpm build          # 构建完整主题到 dist/
 pnpm build-zip      # 将 dist/ 打包为 Typecho_Theme_JJ.zip
-pnpm lint           # 代码检查
-pnpm format         # 代码格式化
-pnpm check          # 并行执行 lint + 格式检查
-pnpm fix            # 串行执行 lint 修复 + 格式化
-pnpm update-version # 更新版本号（bumpp + 同步 home.php 中的 @version）
-pnpm release        # 正式发布：更新版本号 → 构建 → 打包 zip
+pnpm check          # lint + 格式检查
+pnpm fix            # 自动修复 lint 与格式
+pnpm update-version # 更新版本号（bumpp + 同步 home.php 的 @version）
+pnpm release        # 发布：更新版本号 → 构建 → 打包 zip
 ```
 
-安装主题：将 `dist/` 目录放入 Typecho 的 `usr/themes/` 下即可，或使用 `pnpm build-zip` 生成的 zip 包安装。
-
-本地 Typecho 调试环境（Docker）请查看 [docker/README.md](docker/README.md)。
-
-### 构建脚本说明
-
-`scripts/` 目录下是与发布流程配套的 Node 脚本（通过 ts-node 运行，仅被 pnpm 命令调用，无需手动执行）：
-
-| 脚本               | 说明                                                                                                                                                                           |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `updateVersion.ts` | 配合 `pnpm update-version` 使用：bumpp 更新 [package.json](package.json) 版本号后，将其同步到 `src/pages/home/home.php` 的 `@version` 注释中（Typecho 从该注释读取主题版本）。 |
-| `zip.ts`           | 配合 `pnpm build-zip` 使用：将 `dist/` 目录以最大压缩级别打包为根目录下的 `Typecho_Theme_JJ.zip`，zip 根目录即主题文件，可直接在 Typecho 后台上传安装。                        |
-
-## 有志之士
-
-如果你也想完善这个主题，可以提交你的代码，在我博客留言探讨也行 [木灵鱼儿](https://www.mulingyuer.com)
-
-## 底层基建
-
-本主题采用 Vite 多入口构建，通过自研主题组装插件将 `src/` 源码输出为完整可用的 Typecho 主题。
+> `dist/` 是面向安装的产物，`src/` 是源码；安装主题请直接使用 zip 包或 `dist/` 目录，无需在站点上做构建操作。
 
 ## 捐赠
 
-开源并非易事，如果您喜欢这个的项目，请考虑捐赠一些资金，以助项目更好地发展壮大。
+开源并非易事，如果你喜欢这个项目，欢迎请作者喝杯咖啡。
 
 | ![微信捐赠](./faq/donated_wx.jpg) | ![支付宝捐赠](./faq/donated_zfb.jpg) |
 | --------------------------------- | ------------------------------------ |
