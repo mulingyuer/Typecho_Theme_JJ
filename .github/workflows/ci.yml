@@ -1,0 +1,107 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - Typecho1.3
+  pull_request:
+  workflow_dispatch:
+
+# 同一分支/同一 PR 只保留最近一次运行，避免重复构建互抢资源
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# 默认只读；CI 不做任何写操作（不发布、不提交、不生成标签）
+permissions: {}
+
+jobs:
+  build:
+    name: Lint, build and verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # 仅需当前快照，提速
+          fetch-depth: 1
+
+      - name: Read Node.js version
+        id: node-version
+        run: echo "version=$(cat .node-version)" >> "$GITHUB_OUTPUT"
+
+      - name: Enable corepack
+        run: corepack enable
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          # Node 版本以 .node-version 为准
+          node-version: ${{ steps.node-version.outputs.version }}
+          cache: pnpm
+
+      - name: Activate pnpm from packageManager
+        run: corepack prepare pnpm@12.5.1 --activate && pnpm --version
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint and format check
+        run: pnpm check
+
+      - name: Build theme
+        run: pnpm build
+
+      - name: Read theme version
+        id: versions
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Verify build artifacts
+        shell: bash
+        env:
+          PACKAGE_VERSION: ${{ steps.versions.outputs.version }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+
+          [ -f dist/index.php ] || fail "缺少 dist/index.php"
+          [ -f dist/functions.php ] || fail "缺少 dist/functions.php"
+          [ -f dist/.vite/manifest.json ] || fail "缺少 dist/.vite/manifest.json"
+
+          # 占位符不得残留（PHP 模板与 manifest 均已注入资源标签）
+          if grep -rEl 'VITE_(CSS|JS|HEAD)_TAGS' dist --include='*.php' --include='*.json'; then
+            fail "产物中存在未替换的 VITE_*_TAGS 占位符"
+          fi
+
+          # 乱码特征：U+FFFD 或 GBK 残骸"锟"
+          # 仅校验 PHP 产物（与 theme-assembler 一致）；JS 中 shiki 语言定义会合法出现 U+FFFD 码点
+          if grep -rl $'\xEF\xBF\xBD' dist --include='*.php'; then
+            fail "PHP 产物中存在 U+FFFD 乱码字符"
+          fi
+          if grep -rl '锟' dist; then
+            fail "产物中存在 GBK 残骸'锟'"
+          fi
+
+          # 产物主题版本与 package.json 一致（构建期不写入 dist 之外，仅做产物断言）
+          BUILD_VERSION="$(grep -m1 -oE '@version[[:space:]]+[0-9A-Za-z.+-]+' dist/index.php | awk '{print $2}')"
+          if [ "$BUILD_VERSION" != "$PACKAGE_VERSION" ]; then
+            fail "dist/index.php @version ${BUILD_VERSION} 与 package.json 版本 ${PACKAGE_VERSION} 不一致"
+          fi
+
+          echo "✅ 产物校验通过：dist/index.php@${BUILD_VERSION}、dist/functions.php、dist/.vite/manifest.json 均存在，无占位符残留与乱码"
+          {
+            echo "### 主题构建产物"
+            echo "- 版本：\`${BUILD_VERSION}\`"
+            echo "- 产物文件数：\`$(find dist -type f | wc -l | tr -d ' ')\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload build artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ github.ref_name }}-${{ github.run_id }}
+          path: dist/
+          retention-days: 7
+          if-no-files-found: warn

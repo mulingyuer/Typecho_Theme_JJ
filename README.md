@@ -118,6 +118,23 @@ pnpm release        # 发布：更新版本号 → 构建 → 打包 zip
 
 > `dist/` 是面向安装的产物，`src/` 是源码；安装主题请直接使用 zip 包或 `dist/` 目录，无需在站点上做构建操作。
 
+### 自动构建与发布
+
+仓库通过 GitHub Actions 提供两类工作流，均复用上面的构建脚本，不额外维护第二套流程：
+
+- **CI**（`.github/workflows/ci.yml`）：推送到 `main` / `Typecho1.3` 或发起 Pull Request 时运行 `pnpm check` 与 `pnpm build`，并校验 `dist/` 是否存在关键文件、是否残留 `VITE_*_TAGS` 占位符与乱码，同时把构建产物作为诊断制品上传。
+- **Release**（`.github/workflows/release.yml`）：`main` 分支一旦有新的推送，就以 `package.json` 的版本号自动打包并发布——校验 `package.json#version` 与主题首页 `@version` 一致后执行 `pnpm check` → `pnpm build` → `pnpm build-zip`，校验 zip 结构，然后创建/更新 `v<版本>` 标签对应的 GitHub Release 并附带 `Typecho_Theme_JJ.zip`。
+
+**维护者发布步骤（本地）**：只要把版本号提上去再推 `main` 即可，发版由工作流自动完成。
+
+```bash
+pnpm update-version   # 更新 package.json 并同步 home.php 的 @version
+git commit -am "chore(版本更新): 更新主题版本号至x.y.z"
+git push              # 推上 main 即触发 Release 工作流，自动发版
+```
+
+> 版本号不会被工作流改写；`v<版本>` 标签如不存在会自动创建并指向触发提交。若同名 Release Asset 已存在，工作流会失败而不覆盖。
+
 ## 捐赠
 
 开源并非易事，如果你喜欢这个项目，欢迎请作者喝杯咖啡。

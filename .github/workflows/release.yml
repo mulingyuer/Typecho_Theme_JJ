@@ -1,0 +1,183 @@
+name: Release
+
+on:
+  push:
+    branches:
+      - main
+
+# 同一 ref 只允许一个 Release 运行，避免并发上传
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build release package
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # 需要读取 package.json 与主题首页版本，使用当前快照
+          fetch-depth: 1
+
+      - name: Read Node.js version
+        id: node-version
+        run: echo "version=$(cat .node-version)" >> "$GITHUB_OUTPUT"
+
+      - name: Enable corepack
+        run: corepack enable
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ steps.node-version.outputs.version }}
+          cache: pnpm
+
+      - name: Activate pnpm from packageManager
+        run: corepack prepare pnpm@12.5.1 --activate && pnpm --version
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Verify version consistency
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          PACKAGE_VERSION="$(node -p "require('./package.json').version")"
+          HOME_VERSION="$(grep -m1 -oE '@version[[:space:]]+[0-9A-Za-z.+-]+' src/pages/home/home.php | awk '{print $2}')"
+          if [ -z "$HOME_VERSION" ]; then
+            fail "src/pages/home/home.php 中未找到 @version"
+          fi
+          if [ "$HOME_VERSION" != "$PACKAGE_VERSION" ]; then
+            fail "home.php @version ${HOME_VERSION} 与 package.json 版本 ${PACKAGE_VERSION} 不一致"
+          fi
+          echo "version=${PACKAGE_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "✅ 版本一致：${PACKAGE_VERSION}"
+
+      - name: Lint and format check
+        run: pnpm check
+
+      - name: Build theme
+        run: pnpm build
+
+      - name: Build zip
+        run: pnpm build-zip
+
+      - name: Verify zip structure
+        shell: bash
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          [ -f Typecho_Theme_JJ.zip ] || fail "未生成 Typecho_Theme_JJ.zip"
+          TOP="$(unzip -Z1 Typecho_Theme_JJ.zip | awk -F/ '{print $1}' | sort -u)"
+          if [ "$TOP" != "Typecho_Theme_JJ" ]; then
+            fail "zip 顶层目录应为 Typecho_Theme_JJ/，实际为：${TOP}"
+          fi
+          unzip -Z1 Typecho_Theme_JJ.zip | grep -qx 'Typecho_Theme_JJ/index.php' || fail "zip 缺少 Typecho_Theme_JJ/index.php"
+          unzip -Z1 Typecho_Theme_JJ.zip | grep -qx 'Typecho_Theme_JJ/functions.php' || fail "zip 缺少 Typecho_Theme_JJ/functions.php"
+          COUNT="$(unzip -Z1 Typecho_Theme_JJ.zip | wc -l | tr -d ' ')"
+          echo "✅ zip 校验通过：顶层目录 Typecho_Theme_JJ/，条目数 ${COUNT}"
+
+      - name: Upload package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          # 包含 run_id，保证同分支重复运行时制品名唯一、不互相覆盖
+          name: Typecho_Theme_JJ-${{ steps.version.outputs.version }}-${{ github.run_id }}
+          path: Typecho_Theme_JJ.zip
+          retention-days: 30
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Resolve tag
+        id: tag
+        shell: bash
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          TAG="v${VERSION}"
+          REMOTE="$(git ls-remote --tags origin "refs/tags/${TAG}")"
+          if [ -n "$REMOTE" ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "name=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Download package artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: Typecho_Theme_JJ-${{ needs.build.outputs.version }}-${{ github.run_id }}
+          path: ./release
+
+      - name: Create tag if missing
+        if: steps.tag.outputs.exists == 'false'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.tag.outputs.name }}
+        run: |
+          set -euo pipefail
+          gh api "repos/${GITHUB_REPOSITORY}/git/refs" \
+            -f ref="refs/tags/${TAG}" \
+            -f sha="${GITHUB_SHA}" >/dev/null
+          echo "✅ 已创建标签 ${TAG}（指向 ${GITHUB_SHA}）"
+
+      - name: Publish or update Release
+        id: release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.tag.outputs.name }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          ASSET=./release/Typecho_Theme_JJ.zip
+          if gh release view "$TAG" --json assets -q '.assets[].name' 2>/dev/null | grep -qx 'Typecho_Theme_JJ.zip'; then
+            echo "::error::Release ${TAG} 已存在同名 Asset Typecho_Theme_JJ.zip，禁止覆盖"
+            exit 1
+          fi
+          BODY="$(gh release view "$TAG" --json body -q '.body' 2>/dev/null || true)"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            # 复用已有 Release：保留手写说明
+            gh release upload "$TAG" "$ASSET"
+          else
+            if [ -n "$BODY" ]; then
+              gh release create "$TAG" "$ASSET" --title "v${VERSION}" --notes "$BODY" --verify-tag
+            else
+              gh release create "$TAG" "$ASSET" --title "v${VERSION}" --generate-notes --verify-tag
+            fi
+          fi
+          echo "✅ Release ${TAG} 已附带 Typecho_Theme_JJ.zip"
+
+      - name: Verify release asset
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.tag.outputs.name }}
+        run: |
+          set -euo pipefail
+          gh release view "$TAG" --json assets -q '.assets[].name' | grep -qx 'Typecho_Theme_JJ.zip'
+          echo "✅ Release ${TAG} 已附带 Typecho_Theme_JJ.zip"
