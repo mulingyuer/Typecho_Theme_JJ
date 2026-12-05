@@ -66,7 +66,7 @@ function seed_cleanup($db): array
             ->where('type = ?', 'category')
             ->where('slug LIKE ?', 'seed-cat-%')),
         $db->fetchAll($db->select('mid')->from('table.metas')
-            ->where('type = ?', '_tag')
+            ->where('type = ?', 'tag')
             ->where('slug LIKE ?', 'seed-tag-%'))
     );
     $metaIds = array();
@@ -212,7 +212,7 @@ try {
     $tagIds = array();
     for ($index = 1; $index <= 25; $index++) {
         $number = str_pad((string) $index, 2, '0', STR_PAD_LEFT);
-        $tagIds[] = seed_insert_meta($db, '标签' . $number, 'seed-tag-' . $number, '_tag', '');
+        $tagIds[] = seed_insert_meta($db, '标签' . $number, 'seed-tag-' . $number, 'tag', '');
     }
 
     $now = time();
@@ -251,7 +251,7 @@ try {
             'template' => '',
             'type' => 'post',
             'status' => 'publish',
-            'password' => '',
+            'password' => null,
             'commentsNum' => 0,
             'allowComment' => 1,
             'allowPing' => 1,
@@ -344,7 +344,7 @@ try {
             'template' => '',
             'type' => 'page',
             'status' => 'publish',
-            'password' => '',
+            'password' => null,
             'commentsNum' => 0,
             'allowComment' => 0,
             'allowPing' => 0,

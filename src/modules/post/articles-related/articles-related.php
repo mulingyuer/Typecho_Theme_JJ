@@ -38,7 +38,7 @@
               <?php if (!empty($relatedTags)): ?>
               <div class="articles-related-list-item-footer-right">
                 <?php foreach ($relatedTags as $tag): ?>
-                  <a class="articles-related-list-item-tag" href="<?php echo htmlspecialchars($tag['url']); ?>"><?php echo htmlspecialchars($tag['name']); ?></a>
+                  <a class="articles-related-list-item-tag" href="<?php echo headEscape($tag['permalink'] ?? ''); ?>"><?php echo headEscape($tag['name'] ?? ''); ?></a>
                 <?php endforeach;?>
               </div>
               <?php endif;?>

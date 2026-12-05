@@ -12,6 +12,7 @@ docker/config.inc.php
 docker/plugins/*
 !docker/plugins/.gitkeep
 !docker/backup
+docker/*.sql
 
 # 主题产物镜像同步目录（构建后自动从 dist 同步，不入库）
 docker/themes/*

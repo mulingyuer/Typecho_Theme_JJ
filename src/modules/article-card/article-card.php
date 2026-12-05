@@ -13,8 +13,8 @@
         <?php $categories = array_slice(is_array($this->categories) ? $this->categories : array(), 0, 2);?>
         <?php if (!empty($categories)): ?>
           <?php foreach ($categories as $category): ?>
-            <a class="article-card-category-link" target="<?php echo $ArticleTarget; ?>" href="<?php echo htmlspecialchars($category['permalink']); ?>" title="<?php echo htmlspecialchars($category['name']); ?>">
-              <?php echo htmlspecialchars($category['name']); ?>
+            <a class="article-card-category-link" target="<?php echo $ArticleTarget; ?>" href="<?php echo headEscape($category['permalink'] ?? ''); ?>" title="<?php echo headEscape($category['name'] ?? ''); ?>">
+              <?php echo headEscape($category['name'] ?? ''); ?>
             </a>
           <?php endforeach;?>
         <?php else: ?>
@@ -45,7 +45,7 @@
           <?php if (!empty($articleTags)): ?>
           <div class="article-card-footer-right">
             <?php foreach ($articleTags as $tag): ?>
-              <a class="article-card-tag" href="<?php echo htmlspecialchars($tag['url']); ?>" target="<?php echo $ArticleTarget; ?>" title="<?php echo htmlspecialchars($tag['name']); ?>"><?php echo htmlspecialchars($tag['name']); ?></a>
+              <a class="article-card-tag" href="<?php echo headEscape($tag['permalink'] ?? ''); ?>" target="<?php echo $ArticleTarget; ?>" title="<?php echo headEscape($tag['name'] ?? ''); ?>"><?php echo headEscape($tag['name'] ?? ''); ?></a>
             <?php endforeach;?>
           </div>
           <?php endif;?>

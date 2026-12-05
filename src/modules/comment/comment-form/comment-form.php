@@ -21,7 +21,7 @@ $jjRememberText = $this->remember('text', true);
           <?php if ($hasRememberMail): ?>
             <img loading="lazy" decoding="async" src="<?php echo $jjEscape(\Typecho\Common::gravatarUrl($jjRememberMail, 80)); ?>" alt="<?php echo $jjEscape(_t('评论头像')); ?>" width="40" height="40" />
           <?php else: ?>
-            <img loading="lazy" decoding="async" src="<?php echo $jjEscape($this->options->themeUrl('/images/comment/default_avatar.svg'));?>" alt="<?php echo $jjEscape(_t('默认头像')); ?>" width="40" height="40" />
+            <img loading="lazy" decoding="async" src="<?php echo $jjEscape(themeResourceUrl('/images/comment/default_avatar.svg'));?>" alt="<?php echo $jjEscape(_t('默认头像')); ?>" width="40" height="40" />
           <?php endif;?>
         <?php endif;?>
       </div>
