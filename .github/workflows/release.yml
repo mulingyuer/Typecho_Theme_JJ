@@ -104,6 +104,12 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
       - name: Resolve tag
         id: tag
         shell: bash
@@ -119,12 +125,6 @@ jobs:
             echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
           echo "name=${TAG}" >> "$GITHUB_OUTPUT"
-
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          ref: main
-          fetch-depth: 0
 
       - name: Download package artifact
         uses: actions/download-artifact@v4
