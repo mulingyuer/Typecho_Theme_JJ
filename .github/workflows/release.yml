@@ -155,14 +155,13 @@ jobs:
         run: |
           set -euo pipefail
           ASSET=./release/Typecho_Theme_JJ.zip
-          if gh release view "$TAG" --json assets -q '.assets[].name' 2>/dev/null | grep -qx 'Typecho_Theme_JJ.zip'; then
-            echo "::error::Release ${TAG} 已存在同名 Asset Typecho_Theme_JJ.zip，禁止覆盖"
-            exit 1
-          fi
           BODY="$(gh release view "$TAG" --json body -q '.body' 2>/dev/null || true)"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            # 复用已有 Release：保留手写说明
-            gh release upload "$TAG" "$ASSET"
+            # 复用已有 Release：保留手写说明，同名 Asset 允许覆盖为最新构建产物
+            if gh release view "$TAG" --json assets -q '.assets[].name' 2>/dev/null | grep -qx 'Typecho_Theme_JJ.zip'; then
+              echo "♻️ Release ${TAG} 已存在同名 Asset，将覆盖"
+            fi
+            gh release upload "$TAG" "$ASSET" --clobber
           else
             if [ -n "$BODY" ]; then
               gh release create "$TAG" "$ASSET" --title "v${VERSION}" --notes "$BODY" --verify-tag
