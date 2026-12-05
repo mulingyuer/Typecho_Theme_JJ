@@ -77,7 +77,8 @@ if (
 <?php endif; ?>
 
 <!-- config -->
-<meta name="theme-config" data-pagination-type="<?php echo headEscape($this->options->paginationType); ?>" data-notification-pagination-type="<?php echo headEscape($this->options->notificationPaginationType); ?>" data-theme-path="<?php echo headEscape(themeResourceUrl()); ?>">
+<?php $cursorTrail = $this->options->isOpenCursorTrail === 'on' ? 'on' : 'off'; ?>
+    <meta name="theme-config" data-pagination-type="<?php echo headEscape($this->options->paginationType); ?>" data-notification-pagination-type="<?php echo headEscape($this->options->notificationPaginationType); ?>" data-theme-path="<?php echo headEscape(themeResourceUrl()); ?>" data-cursor-trail="<?php echo headEscape($cursorTrail); ?>">
 
 <!-- iconfont -->
 <link href="<?php echo headEscape(themeResourceUrl('/fonts/iconfont.css')); ?>" rel="stylesheet" type="text/css">

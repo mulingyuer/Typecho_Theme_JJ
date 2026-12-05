@@ -37,6 +37,11 @@
 			fields: ["isOpenDocSearch", "docSearchAppId", "docSearchApiKey", "docSearchIndexName"]
 		},
 		{
+			id: "page-effects",
+			title: "页面效果",
+			fields: ["isOpenCursorTrail"]
+		},
+		{
 			id: "seo",
 			title: "SEO 设置",
 			fields: [
@@ -71,7 +76,9 @@
 	var HASH_PREFIX = "#jj-theme-config-";
 
 	/**
-	 * 读取节点内第一个带 name 的控件名称
+	 * 读取节点内第一个带 name 的控件名。
+	 * 多选框（如 robots）真实 name 为 `name[]`，这里去掉末尾方括号，
+	 * 与分类清单中的配置键（不带 []）保持一致，否则会被误判为未分类而落入「其他设置」。
 	 * @param {Element} option
 	 * @returns {string|null}
 	 */
@@ -80,7 +87,11 @@
 		if (!control) {
 			return null;
 		}
-		return control.getAttribute("name");
+		var name = control.getAttribute("name");
+		if (!name) {
+			return null;
+		}
+		return name.replace(/\[\]$/, "");
 	}
 
 	/**
@@ -193,7 +204,9 @@
 			if (!name) {
 				continue;
 			}
-			fieldMap.set(name, option);
+			if (!fieldMap.has(name)) {
+				fieldMap.set(name, option);
+			}
 			namedOptions.push({ name: name, node: option });
 		}
 
@@ -203,7 +216,7 @@
 			var group = groups[i];
 			var panelFields = [];
 			for (var f = 0; f < group.fields.length; f++) {
-				var fieldName = group.fields[f];
+				var fieldName = group.fields[f].replace(/\[\]$/, "");
 				var node = fieldMap.get(fieldName);
 				if (!node || assigned.has(fieldName)) {
 					continue;
