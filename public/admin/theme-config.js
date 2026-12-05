@@ -37,6 +37,11 @@
 			fields: ["isOpenDocSearch", "docSearchAppId", "docSearchApiKey", "docSearchIndexName"]
 		},
 		{
+			id: "page-effects",
+			title: "页面效果",
+			fields: ["isOpenCursorTrail"]
+		},
+		{
 			id: "seo",
 			title: "SEO 设置",
 			fields: [

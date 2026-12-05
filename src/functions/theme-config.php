@@ -300,6 +300,17 @@ function themeConfig($form)
     );
     $form->addInput($docSearchIndexName);
 
+    // 鼠标拖尾
+    $isOpenCursorTrail = new \Typecho\Widget\Helper\Form\Element\Radio(
+        'isOpenCursorTrail',
+        array(
+            'off' => _t('关闭'),
+            'on' => _t('开启'),
+        ),
+        'off', _t('是否开启鼠标拖尾'), _t('默认关闭；开启后仅在支持鼠标指针且未启用系统减少动效时生效')
+    );
+    $form->addInput($isOpenCursorTrail);
+
     // ============ SEO ============
     $siteSubtitle = new \Typecho\Widget\Helper\Form\Element\Text(
         'siteSubtitle',
