@@ -7,7 +7,7 @@
  *
  * @package JJ
  * @author 木灵鱼儿
- * @version 2.3.8
+ * @version 3.0.0
  * @link https://www.mulingyuer.com
  */
 ?>
