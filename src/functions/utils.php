@@ -1620,7 +1620,7 @@ function getTagClassValue($tag)
  * 读取元素开始标签中的双引号或单引号属性。
  * @param {string} $tag
  * @param {string} $name
- * @return {string|null}
+ * @return {string|null} 属性不存在时返回 null
  */
 function getTagAttributeValue($tag, $name)
 {
@@ -1637,6 +1637,23 @@ function getTagAttributeValue($tag, $name)
 }
 
 /**
+ * @description: 判断元素开始标签是否已存在某属性（不关心取值）。
+ * 支持大小写不敏感、单/双引号、无引号与布尔式裸属性；属性值为空同样视为已存在。
+ * @param {string} $tag 元素开始标签
+ * @param {string} $name 属性名
+ * @return {bool}
+ */
+function hasTagAttribute($tag, $name)
+{
+    $tag = (string) $tag;
+    $name = preg_quote((string) $name, '/');
+    // 属性名后必须紧跟 空白 / = / 标签结束，避免把 srcset 当成 src
+    $pattern = '/\b' . $name . '\s*(?:=|\/?>|\s)/i';
+
+    return preg_match($pattern, $tag) === 1;
+}
+
+/**
  * @description: 在元素开始标签上设置属性（存在则整段替换，不存在则插入到标签名之后）。
  * 仅写入合并后的可信值，不做富文本拼接。
  * @param {string} $tag 元素开始标签
@@ -1648,11 +1665,12 @@ function setTagAttributeValue($tag, $name, $value)
 {
     $tag = (string) $tag;
     if ($value !== '') {
-        $pattern = '/\s*\b' . preg_quote($name, '/') . '\s*=\s*"[^"]*"/i';
-        if (preg_match($pattern, $tag)) {
-            $tag = preg_replace($pattern, ' ' . $name . '="' . $value . '"', $tag);
-        } elseif (preg_match("/\s*\b" . preg_quote($name, '/') . "\s*=\s*'[^']*'/i", $tag)) {
-            $tag = preg_replace("/\s*\b" . preg_quote($name, '/') . "\s*=\s*'[^']*'/i", ' ' . $name . '="' . $value . '"', $tag);
+        $quotedPattern = '/\s*\b' . preg_quote($name, '/') . '\s*=\s*(?:"[^"]*"|\'[^\']*\')/i';
+        $attributePattern = '/\s*\b' . preg_quote($name, '/') . '\s*(?:=|\/?>|\s)/i';
+        if (preg_match($quotedPattern, $tag)) {
+            $tag = preg_replace($quotedPattern, ' ' . $name . '="' . $value . '"', $tag);
+        } elseif (preg_match($attributePattern, $tag)) {
+            // 无引号值 / 布尔式属性：视为已设置，保留原样不重复添加
         } else {
             // 自闭合与成对标签都在标签名后插入
             $tag = preg_replace('/^(<\w+)/i', '$1 ' . $name . '="' . $value . '"', $tag);
@@ -1757,6 +1775,69 @@ function formatMarkdownExternalLinks($html)
     );
 
     return is_string($result) ? $result : $html;
+}
+
+/**
+ * @description: 为正文 <img> 补充原生懒加载与解码属性，减少视口外图片请求。
+ * 首图补 loading="eager"，其后图片补 loading="lazy"，全部图片补 decoding="async"；
+ * 作者已有的 loading / decoding / fetchpriority / 尺寸 / 响应式属性一律保留，不覆盖、不重复。
+ * 只匹配真实 <img> 开始标签，跳过 script / style / textarea / HTML 注释中的标签文本；不修改 src、alt、title。
+ * @param {string} $html 渲染后的正文 HTML
+ * @return {string} 匹配或属性处理失败时返回原输入
+ */
+function formatMarkdownImages($html)
+{
+    $html = (string) $html;
+    if ($html === '' || stripos($html, '<img') === false) {
+        return $html;
+    }
+
+    // 先收集需要跳过的区间：HTML 注释与 script/style/textarea 原始文本，其中的 <img 只是文本
+    $skipRanges = array();
+    if (preg_match_all('/<!--.*?-->|<\s*(script|style|textarea)\b[^>]*>.*?<\s*\/\s*\1\s*>/is', $html, $skipMatches, PREG_OFFSET_CAPTURE)) {
+        foreach ($skipMatches[0] as $skip) {
+            if (is_array($skip) && isset($skip[1], $skip[0])) {
+                $skipRanges[] = array((int) $skip[1], (int) $skip[1] + strlen((string) $skip[0]));
+            }
+        }
+    }
+    $isInSkipRange = function ($position) use ($skipRanges) {
+        foreach ($skipRanges as $range) {
+            if ($position >= $range[0] && $position < $range[1]) {
+                return true;
+            }
+        }
+        return false;
+    };
+
+    // 精确匹配 img 开始标签：引号内的 > 不算结束，标签不会被截断或跨标签误匹配
+    $pattern = '/<img\s+(?:"[^"]*"|\'[^\']*\'|[^>"\'])*>?/i';
+    $output = '';
+    $offset = 0;
+    $imageIndex = 0;
+    while (preg_match($pattern, $html, $matches, PREG_OFFSET_CAPTURE, $offset)) {
+        $tag = (string) $matches[0][0];
+        $position = (int) $matches[0][1];
+        $output .= substr($html, $offset, $position - $offset);
+
+        if (!$isInSkipRange($position)) {
+            if (!hasTagAttribute($tag, 'loading')) {
+                $tag = setTagAttributeValue($tag, 'loading', $imageIndex === 0 ? 'eager' : 'lazy');
+            }
+            $imageIndex++;
+            if (!hasTagAttribute($tag, 'decoding')) {
+                $tag = setTagAttributeValue($tag, 'decoding', 'async');
+            }
+        }
+        if (!is_string($tag)) {
+            return $html;
+        }
+
+        $output .= $tag;
+        $offset = $position + strlen($matches[0][0]);
+    }
+
+    return $output . substr($html, $offset);
 }
 
 /**

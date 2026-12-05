@@ -17,6 +17,8 @@ $content = !empty($mathMap)
 $content = formatMarkdownExternalLinks($content);
 $content = todoListFormatted($content);
 $content = renderReplyVisibleContent($content, canViewReplyVisibleContent($this));
+// 顺序固定：图片属性必须最后处理，[hide] 不可见内容已替换为提示 DOM，不参与首图判定
+$content = formatMarkdownImages($content);
 
 echo $content;
 ?>
