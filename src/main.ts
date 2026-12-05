@@ -1,49 +1,64 @@
 /*
  * @Author: mulingyuer
  * @Date: 2022-12-18 19:22:40
- * @LastEditTime: 2024-04-21 00:13:54
+ * @LastEditTime: 2026-09-27 19:13:58
  * @LastEditors: mulingyuer
  * @Description: 通用入口文件
- * @FilePath: /Typecho_Theme_JJ/src/main.ts
+ * @FilePath: \Typecho_Theme_JJ\src\main.ts
  * 怎么可能会有bug！！！
  */
-import "@/store/install";
-import { useDataStore } from "@/store/data";
+import { dataStore } from "@/store/data";
 import asciiEmoji from "@/utils/ascii";
 import { initGlobalImgLoadError } from "@/utils/error";
+import { createApp } from "vue";
+import App from "@/modules/spa/App.vue";
 
-//css
-import "@/styles/reset.scss";
-import "@/styles/fonts/iconfont.css";
-import "@/styles/layout.scss";
-
-// plugins
-import "@/plugins/simplebar";
+//style
+import "@/styles/index.scss";
+import "simplebar/dist/simplebar.css";
+import "element-plus/es/components/config-provider/style/css";
+import "element-plus/es/components/message/style/css";
+import "element-plus/es/components/dialog/style/css";
+import "element-plus/es/components/input/style/css";
+import "element-plus/es/components/button/style/css";
 
 //modules
 import "@/modules/header";
-import "@/modules/fixed_tool";
+import "@/modules/fixed-tool";
 
 //错误处理
 initGlobalImgLoadError();
 
-//监听scroll事件，记录滚动条位置
-const dataStore = useDataStore();
+//监听scroll事件，记录滚动条位置（按帧节流，避免高频 scroll 事件重复写入响应式数据）
+let scrollRafId: number | null = null;
 function updateScrollY() {
-	dataStore.setScrollY(document.documentElement.scrollTop || document.body.scrollTop);
+	dataStore.scrollY = document.documentElement.scrollTop || document.body.scrollTop;
+	scrollRafId = null;
+}
+function onScroll() {
+	if (scrollRafId !== null) return;
+	scrollRafId = window.requestAnimationFrame(updateScrollY);
 }
 updateScrollY();
-window.addEventListener("scroll", updateScrollY);
+window.addEventListener("scroll", onScroll, { passive: true });
 
 //监听resize事件，记录窗口大小
 function updateWindowSize() {
-	dataStore.setWindowWidth(window.innerWidth);
-	dataStore.setWindowHeight(window.innerHeight);
+	dataStore.windowWidth = window.innerWidth;
+	dataStore.windowHeight = window.innerHeight;
 }
 updateWindowSize();
 window.addEventListener("resize", updateWindowSize);
 
 //ascii
-if (process.env.NODE_ENV !== "development") {
+if (import.meta.env.PROD) {
 	asciiEmoji();
 }
+
+// spa初始化
+async function init() {
+	const el = document.createElement("div");
+	document.body.appendChild(el);
+	createApp(App).mount(el);
+}
+init();

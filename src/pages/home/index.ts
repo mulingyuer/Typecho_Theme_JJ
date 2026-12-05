@@ -1,20 +1,19 @@
 /*
  * @Author: mulingyuer
- * @Date: 2022-12-18 19:07:38
- * @LastEditTime: 2023-12-21 21:01:36
+ * @Date: 2026-08-02 11:20:27
+ * @LastEditTime: 2026-10-11 02:16:45
  * @LastEditors: mulingyuer
- * @Description: index入口文件
- * @FilePath: /Typecho_Theme_JJ/src/pages/home/index.ts
+ * @Description: 首页入口文件
+ * @FilePath: \Typecho_Theme_JJ\src\pages\home\index.ts
  * 怎么可能会有bug！！！
  */
-import "./style.scss";
+import "@/main";
 import "@/modules/nav";
-import "@/modules/home/article_nav";
-import "@/modules/article_card";
-import "@/modules/article_pagination";
-import "@/modules/article_skeleton";
-import "@/modules/article_empty";
-import "@/modules/home/recent_comments";
-import "@/modules/home/recommended_article";
-import "@/modules/home/theme_tool";
+import "@/modules/home/article-nav";
+import { initArticleList } from "@/modules/article-list";
+import "@/modules/home/recent-comments";
+import "@/modules/home/recommended-article";
+import "@/modules/home/theme-tool";
 import "@/modules/footer";
+
+initArticleList();

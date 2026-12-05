@@ -44,4 +44,8 @@ export class LazyImg {
 			img.src = src;
 		}
 	}
+
+	public disconnect() {
+		this.observer.disconnect();
+	}
 }

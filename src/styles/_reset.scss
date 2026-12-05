@@ -1,0 +1,78 @@
+// 重置样式
+:root {
+	box-sizing: border-box;
+	font-family:
+		-apple-system,
+		system-ui,
+		Segoe UI,
+		Roboto,
+		Ubuntu,
+		Cantarell,
+		Noto Sans,
+		sans-serif,
+		BlinkMacSystemFont,
+		Helvetica Neue,
+		PingFang SC,
+		Hiragino Sans GB,
+		Microsoft YaHei,
+		Arial;
+}
+
+*,
+::before,
+::after {
+	box-sizing: inherit;
+	font-family: inherit;
+	-webkit-tap-highlight-color: rgba(0, 0, 0, 0); //去除移动端点击有背景色
+}
+
+html,
+body {
+	margin: 0;
+	padding: 0;
+}
+
+html {
+	font-size: 12px;
+	color: #333;
+	word-break: break-word;
+	text-rendering: optimizeLegibility;
+	-moz-text-size-adjust: none;
+	-webkit-text-size-adjust: none;
+	text-size-adjust: none;
+}
+
+body {
+	background-color: var(--jj-body-bg-color);
+}
+
+ul,
+ol,
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+p {
+	margin: 0;
+	padding: 0;
+}
+
+ul,
+ol {
+	list-style: none;
+}
+
+// 视觉隐藏但保留给读屏与爬虫的文本（站点主标题 h1 等）
+.sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+	border: 0;
+}

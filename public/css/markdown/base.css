@@ -1,0 +1,45 @@
+.markdown-body embed,
+.markdown-body iframe,
+.markdown-body img:not(.equation),
+.markdown-body video {
+	max-width: 100% !important;
+	margin: 0;
+}
+.markdown-body ul {
+	list-style: disc;
+}
+.markdown-body ol {
+	list-style: decimal;
+}
+.markdown-body li {
+	list-style: inherit;
+}
+.markdown-body img.equation {
+	margin: 0 0.1em;
+	max-width: 100% !important;
+	vertical-align: middle;
+}
+.markdown-body iframe {
+	display: block;
+	width: 100%;
+	margin: 15px 0;
+}
+.markdown-body iframe[data-type="video"],
+.markdown-body iframe[data-type="code"] {
+	height: 430px;
+	border-radius: 8px;
+	border: 0.5px solid rgba(128, 128, 128, 0.4);
+}
+.markdown-body input[type="radio"],
+.markdown-body input[type="checkbox"],
+.markdown-body input[type="radio"] + label,
+.markdown-body input[type="checkbox"] + label {
+	vertical-align: baseline;
+}
+@media screen and (max-width: 600px) {
+	.markdown-body iframe[data-type="video"],
+	.markdown-body iframe[data-type="code"] {
+		height: 110vw;
+		min-height: 390px;
+	}
+}

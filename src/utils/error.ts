@@ -25,11 +25,43 @@ function linksImgError(event: ErrorEvent) {
 	const isLinkImg = !!findParentElementByClass(target, "links-page-body");
 	if (!isLinkImg) return;
 
-	const defaultImgSrc = joinThemePath("static/images/links/default.png");
+	const defaultImgSrc = joinThemePath("/images/links/default.png");
 	//防止重复替换
 	if (target.src !== defaultImgSrc) {
 		target.src = defaultImgSrc;
 	}
+}
+
+/**
+ * @description: 头像错误处理，失败时回退到本地默认头像
+ * @param {ErrorEvent} event 错误事件
+ * @Date: 2026-11-30
+ * @Author: mulingyuer
+ */
+const AVATAR_IMG_SELECTOR = [
+	".comment-list-media-avatar img",
+	".recent-comments-list-item-avatar img",
+	".article-author-avatar img",
+	".notification-list-item-avatar img",
+	".comment-form-avatar img",
+	".header-avatar img",
+	".header-menu-avatar img"
+].join(",");
+
+function avatarImgError(event: ErrorEvent) {
+	const target = event.target;
+	if (!(target instanceof HTMLImageElement)) return;
+	if (!target.matches(AVATAR_IMG_SELECTOR)) return;
+
+	const fallback = joinThemePath("/images/comment/default_avatar.svg");
+	if (!fallback) return;
+
+	//优先用 currentSrc，srcset 存在时也不会误判；同时防止默认头像自身失败导致循环
+	const current = target.currentSrc || target.src;
+	if (current.includes("/images/comment/default_avatar.svg")) return;
+
+	target.removeAttribute("srcset");
+	target.src = fallback;
 }
 
 /**
@@ -41,6 +73,8 @@ function linksImgError(event: ErrorEvent) {
 function globalErrorCallback(event: ErrorEvent) {
 	//友链图片错误
 	linksImgError(event);
+	//头像图片错误
+	avatarImgError(event);
 }
 
 /**

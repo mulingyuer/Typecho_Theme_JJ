@@ -1,13 +1,13 @@
 /*
  * @Author: mulingyuer
  * @Date: 2023-03-15 19:54:42
- * @LastEditTime: 2024-04-27 18:43:23
+ * @LastEditTime: 2026-10-11 00:04:43
  * @LastEditors: mulingyuer
  * @Description: 工具函数
- * @FilePath: /Typecho_Theme_JJ/src/utils/tool.ts
+ * @FilePath: \Typecho_Theme_JJ\src\utils\tool.ts
  * 怎么可能会有bug！！！
  */
-import { MD5 } from "crypto-js";
+import { md5 } from "js-md5";
 
 /** 是否支持closest方法 */
 export const isSupportClosest = (() => {
@@ -22,14 +22,34 @@ export const isSupportClosest = (() => {
  * @Date: 2023-05-20 13:15:02
  * @Author: mulingyuer
  */
-export function debounce(fn: Function, delay: number) {
+export interface DebouncedFn {
+	(...args: any[]): void;
+	cancel(): void;
+	flush(): void;
+}
+
+export function debounce(fn: Function, delay: number): DebouncedFn {
 	let timer: any = null;
-	return function (...args: any[]) {
+	const debounced = function (...args: any[]) {
 		if (timer) clearTimeout(timer);
 		timer = setTimeout(() => {
+			timer = null;
 			fn.apply(this, args);
 		}, delay);
+	} as DebouncedFn;
+	debounced.cancel = () => {
+		if (timer) {
+			clearTimeout(timer);
+			timer = null;
+		}
 	};
+	debounced.flush = () => {
+		if (!timer) return;
+		clearTimeout(timer);
+		timer = null;
+		fn();
+	};
+	return debounced;
 }
 
 /**
@@ -49,6 +69,16 @@ export function throttle(fn: Function, delay: number) {
 			}, delay);
 		}
 	};
+}
+
+/**
+ * @description: 等待指定毫秒数
+ * @param {number} ms 等待的毫秒数
+ * @Date: 2026-10-11 00:05:00
+ * @Author: mulingyuer
+ */
+export function sleep(ms: number): Promise<void> {
+	return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 /**
@@ -118,7 +148,7 @@ export type GeneratedGravatarOptions = {
 	/** 大小 */
 	size?: number;
 	/** 头像源 */
-	originPreFix?: string;
+	originPreFix?: string | undefined;
 };
 /** 生成gravatar全球头像 */
 export const generatedGravatar = (function () {
@@ -126,9 +156,9 @@ export const generatedGravatar = (function () {
 		size: 80,
 		originPreFix: "https://cravatar.cn/avatar/"
 	};
-	return function generatedGravatar(options: GeneratedGravatarOptions) {
+	return function createGravatarUrl(options: GeneratedGravatarOptions) {
 		options = mergeConfig(defaultOptions, options);
 		const { email, size, originPreFix } = options;
-		return `${originPreFix}${MD5(email)}?s=${size}&d=identicon`;
+		return `${originPreFix}${md5(email)}?s=${size}&d=identicon`;
 	};
 })();

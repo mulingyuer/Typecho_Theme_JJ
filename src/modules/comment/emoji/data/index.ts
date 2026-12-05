@@ -11,7 +11,6 @@ import { BTv } from "./bTv";
 import { HotWord } from "./hotWord";
 import { YellowFace } from "./yellowFace";
 import { YanWen } from "./yanWen";
-import { getThemeConfig } from "@/utils/themeConfig";
 import type { EmojiData } from "../types";
 import { ImageEmojiStrategy } from "../strategies/imageEmoji";
 import { TextEmojiStrategy } from "../strategies/textEmoji";

@@ -1,0 +1,22 @@
+{
+	"printWidth": 120,
+	"tabWidth": 2,
+	"useTabs": true,
+	"semi": true,
+	"singleQuote": false,
+	"trailingComma": "none",
+	"bracketSpacing": true,
+	"arrowParens": "always",
+	"endOfLine": "lf",
+	"ignorePatterns": [
+		"dist/",
+		"node_modules/",
+		"public/",
+		"docker/mysql-data/",
+		"docker/backup/",
+		"docker/plugins/",
+		"pnpm-lock.yaml",
+		".git/",
+		".husky/"
+	]
+}

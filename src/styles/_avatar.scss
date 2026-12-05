@@ -1,0 +1,22 @@
+// 头像占位：统一底色。使用剪影会让透明 PNG 头像的镂空处透出剪影（观感异常），
+// 因此只铺底色；真实头像（含透明位图）加载后自然覆盖。
+// 注意：本文件避免使用 @use 引用其他模块（sass-embedded 对下划线文件名的模块解析不一致），
+// 只依赖 :root 上的 --jj-img-skeleton-bg 变量。
+
+// :where() 保持 0 优先级，各模块现有 img 样式可覆盖
+:where(
+		.comment-list-media-avatar,
+		.recent-comments-list-item-avatar,
+		.article-author-avatar,
+		.notification-list-item-avatar,
+		.comment-form-avatar,
+		.header-avatar,
+		.header-menu-avatar
+	)
+	img {
+	background-color: var(--jj-img-skeleton-bg);
+	// 懒加载完成前 alt 文本会显示在底色上，视觉上像图片失效；
+	// 透明色 + 文字缩进把 alt 推出容器，真实图片加载后自然不可见。
+	color: transparent;
+	text-indent: -9999px;
+}

@@ -23,18 +23,20 @@ export class TextEmojiStrategy extends AbstractStrategy {
 
 	/** 渲染head */
 	private renderHead(head: HTMLElement, data: EmojiItem2): void {
-		const div = document.createElement("div");
+		const div = document.createElement("button");
+		div.type = "button";
 		div.classList.add("emoji-picker-head-item");
 		div.dataset.index = data.index.toString();
+		div.title = data.name;
 		const span = document.createElement("span");
 		span.innerText = data.value;
 
 		div.appendChild(span);
 
 		/** 监听事件 */
-		div.addEventListener("click", (event) => {
-			this.headEventProxy(event, data);
-		});
+		const onClick = (event: MouseEvent) => this.headEventProxy(event, data);
+		div.addEventListener("click", onClick);
+		this.disposers.push(() => div.removeEventListener("click", onClick));
 
 		head.appendChild(div);
 	}
@@ -50,20 +52,27 @@ export class TextEmojiStrategy extends AbstractStrategy {
 		}
 		wrapper.classList.add(...wrapperClassName);
 
-		let emojiHtml = "";
 		emojiList.forEach(({ key, val }) => {
-			emojiHtml += `<span class="emoji-picker-body-text" data-key="${key}">${val}</span>`;
+			const span = document.createElement("span");
+			span.className = "emoji-picker-body-text";
+			span.title = `[${key}]`;
+			span.dataset.key = key;
+			span.innerText = val;
+			wrapper.appendChild(span);
 		});
 
-		wrapper.innerHTML = emojiHtml;
-
-		// 绑定事件
-		wrapper.addEventListener("click", (event) => {
-			this.bodyEventProxy(event);
-		});
+		// 绑定事件（委托）
+		const onClick = (event: MouseEvent) => this.bodyEventProxy(event);
+		wrapper.addEventListener("click", onClick);
 
 		// 滚动条
 		this.simpleBar = new SimpleBar(wrapper);
+
+		this.disposers.push(() => {
+			wrapper.removeEventListener("click", onClick);
+			this.simpleBar?.unMount();
+			this.simpleBar = undefined;
+		});
 
 		body.appendChild(wrapper);
 	}
@@ -71,7 +80,7 @@ export class TextEmojiStrategy extends AbstractStrategy {
 	/** head事件代理 */
 	private headEventProxy(event: MouseEvent, data: EmojiItem2): void {
 		if (typeof this.headClick === "function") {
-			this.headClick.call(this, event, data);
+			this.headClick(event, data);
 		}
 	}
 
@@ -86,7 +95,7 @@ export class TextEmojiStrategy extends AbstractStrategy {
 		const data = this.data!.data.find((item) => item.key === key)!;
 
 		if (typeof this.emojiClick === "function") {
-			this.emojiClick.call(target, event, "text", data);
+			this.emojiClick(event, "text", data);
 		}
 	};
 
