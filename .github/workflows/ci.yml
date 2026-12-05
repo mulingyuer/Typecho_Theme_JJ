@@ -97,11 +97,18 @@ jobs:
             echo "- 产物文件数：\`$(find dist -type f | wc -l | tr -d ' ')\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Normalize ref name for artifact
+        shell: bash
+        env:
+          # PR 分支名（release/106/merge 等）含 /，artifact 名非法，统一替换为 -
+          REF_NAME: ${{ github.ref_name }}
+        run: echo "ARTIFACT_REF=${REF_NAME//\//-}" >> "$GITHUB_ENV"
+
       - name: Upload build artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: dist-${{ github.ref_name }}-${{ github.run_id }}
+          name: dist-${{ env.ARTIFACT_REF }}-${{ github.run_id }}
           path: dist/
           retention-days: 7
           if-no-files-found: warn
