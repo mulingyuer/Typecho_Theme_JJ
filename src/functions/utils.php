@@ -400,17 +400,28 @@ function promo($widget)
 }
 
 /**
- * @description: 写入/更新自定义字段（三库通用，仅用 Typecho_Db 构造器）
- * @param int $cid
- * @param int $value
+ * @description: 写入字符串类型的内容自定义字段（三库通用，仅用 Typecho_Db 构造器）
+ * @param int $cid 内容 ID
+ * @param string $name 字段名
+ * @param int|string $value 字段值
  * @return bool
  */
-function jjLikeSave($cid, $value)
+function jjSaveContentStrField($cid, $name, $value)
 {
+    $cid = intval($cid);
+    $name = strval($name);
+
+    if ($cid <= 0 || !preg_match('/^[_a-z][_a-z0-9]*$/i', $name)) {
+        return false;
+    }
+
     try {
         $db = Typecho_Db::get();
-        $exists = $db->fetchRow($db->select('cid')->from('table.fields')
-            ->where('cid = ? AND name = ?', $cid, 'likes'));
+        $exists = $db->fetchRow(
+            $db->select('cid')
+                ->from('table.fields')
+                ->where('cid = ? AND name = ?', $cid, $name)
+        );
 
         $rows = array(
             'type' => 'str',
@@ -421,17 +432,32 @@ function jjLikeSave($cid, $value)
 
         if (empty($exists)) {
             $rows['cid'] = $cid;
-            $rows['name'] = 'likes';
+            $rows['name'] = $name;
             $db->query($db->insert('table.fields')->rows($rows));
         } else {
-            $db->query($db->update('table.fields')->rows($rows)
-                ->where('cid = ? AND name = ?', $cid, 'likes'));
+            $db->query(
+                $db->update('table.fields')
+                    ->rows($rows)
+                    ->where('cid = ? AND name = ?', $cid, $name)
+            );
         }
+
         return true;
     } catch (Throwable $error) {
-        error_log('JJ theme like field save failed: ' . $error->getMessage());
+        error_log('JJ theme content field save failed: ' . $error->getMessage());
         return false;
     }
+}
+
+/**
+ * @description: 写入/更新点赞字段（复用通用字段写入助手）
+ * @param int $cid
+ * @param int $value
+ * @return bool
+ */
+function jjLikeSave($cid, $value)
+{
+    return jjSaveContentStrField($cid, 'likes', $value);
 }
 
 /**
@@ -1174,27 +1200,62 @@ function chineseUserGroup($uid = null)
 
 function viewsCounter($widget, $field = 'views')
 {
-    if (!$widget instanceof Widget_Archive) {
+    if (!($widget instanceof Widget_Archive) || empty($widget->cid)) {
         return false;
     }
 
-    $fieldValue = articleViews($widget, '%d', '%d', '%d', true, $field);
-    $fieldRecords = Typecho_Cookie::get('__typecho_' . $field);
-    if (empty($fieldRecords)) {
-        $fieldRecords = array();
-    } else {
-        $fieldRecords = explode(',', $fieldRecords);
+    $cid = intval($widget->cid);
+    $field = strval($field);
+    $fieldValue = intval(articleViews(
+        $widget,
+        '%d',
+        '%d',
+        '%d',
+        true,
+        $field
+    ));
+
+    $rawRecords = Typecho_Cookie::get('__typecho_' . $field);
+    $fieldRecords = array();
+
+    if (is_string($rawRecords) && $rawRecords !== '') {
+        foreach (explode(',', $rawRecords) as $recordCid) {
+            $recordCid = intval($recordCid);
+            if ($recordCid > 0) {
+                $fieldRecords[] = $recordCid;
+            }
+        }
     }
 
-    if (!in_array($widget->cid, $fieldRecords)) {
-        $fieldValue = $fieldValue + 1;
-        $widget->setField($field, 'str', strval($fieldValue), $widget->cid);
-        $fieldRecords[] = $widget->cid;
-        $fieldRecords = implode(',', $fieldRecords);
-        Typecho_Cookie::set('__typecho_' . $field, $fieldRecords);
-        return true;
+    if (in_array($cid, $fieldRecords, true)) {
+        return false;
     }
-    return false;
+
+    $fieldValue++;
+    if (!jjSaveContentStrField($cid, $field, $fieldValue)) {
+        return false;
+    }
+
+    // Typecho 会缓存 $widget->fields；同步缓存，使当前请求直接显示递增后的值。
+    $widgetFields = $widget->fields;
+    if (is_object($widgetFields) && $widgetFields instanceof ArrayAccess) {
+        $widgetFields[$field] = strval($fieldValue);
+    }
+
+    // 仅保留最近 100 条，避免 Cookie 无限增长。
+    $fieldRecords = array_values(array_filter(
+        $fieldRecords,
+        function ($recordCid) use ($cid) {
+            return $recordCid !== $cid;
+        }
+    ));
+    $fieldRecords[] = $cid;
+    Typecho_Cookie::set(
+        '__typecho_' . $field,
+        implode(',', array_slice($fieldRecords, -100))
+    );
+
+    return true;
 }
 
 /**
