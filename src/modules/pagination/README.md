@@ -81,16 +81,27 @@ if (pagination && listContainer) {
 
 ### 选项（`PaginationLoaderOptions`）
 
-| 选项              | 类型                       | 必填 | 说明                                             |
-| ----------------- | -------------------------- | ---- | ------------------------------------------------ |
-| `pagination`      | `HTMLElement`              | 是   | `.jj-pagination--infinite` 根元素                |
-| `listContainer`   | `HTMLElement`              | 是   | 列表容器，新项 append 到这里                     |
-| `itemSelector`    | `string`                   | 是   | 返回片段中列表项选择器                           |
-| `fetcher`         | `(url) => Promise<string>` | 否   | 自定义请求，默认 request 封装（GET + 2 次重试）  |
-| `afterAppend`     | `(items) => void`          | 否   | 追加后钩子（懒加载/表情替换/代码高亮等）         |
-| `observerOptions` | `IntersectionObserverInit` | 否   | 默认 `rootMargin: 0px 0px 100px 0px`（提前触发） |
+| 选项                    | 类型                       | 必填 | 说明                                                                                           |
+| ----------------------- | -------------------------- | ---- | ---------------------------------------------------------------------------------------------- |
+| `pagination`            | `HTMLElement`              | 是   | `.jj-pagination--infinite` 根元素                                                              |
+| `listContainer`         | `HTMLElement`              | 是   | 列表容器，新项 append 到这里                                                                   |
+| `itemSelector`          | `string`                   | 是   | 返回片段中列表项选择器                                                                         |
+| `fetcher`               | `(url) => Promise<string>` | 否   | 自定义请求，默认 request 封装（GET + 2 次重试）                                                |
+| `afterAppend`           | `(items) => void`          | 否   | 追加后钩子（懒加载/表情替换/代码高亮等）                                                       |
+| `observerOptions`       | `IntersectionObserverInit` | 否   | 默认 `rootMargin: 0px 0px 100px 0px`（提前触发）                                               |
+| `continueFilteredPages` | `boolean`                  | 否   | 默认关闭；仅首页置顶去重场景开启，遇到整页/部分被过滤的 AJAX 页时自动串行续载并校验响应结构    |
+| `responseListSelector`  | `string`                   | 否   | 开启 `continueFilteredPages` 时，响应片段中卡片容器的选择器（文章列表为 `.article-card-wrap`） |
 
 工作原理：监听分页元素进入视口 → 读取 `a.next` 的 href → 请求下一页整页 HTML → 解析出 `itemSelector` 命中的节点追加到列表 → 用片段中的新分页区替换当前分页（同步 `no-more` 状态）。
+
+### 过滤续载模式（`continueFilteredPages`）
+
+仅当列表容器带 `data-sticky-filter-enabled` 时由文章列表入口开启，其他归档与通知页保持原逻辑。开启后：
+
+- 只从本次响应片段的卡片容器（`responseListSelector`）取列表项，并同时解析响应中的 `.jj-pagination` 与 `a.next`；
+- 缺少卡片容器或分页节点、下一页为无效地址、指向当前页或已成功加载过的 URL 时，立即停止自动加载，显示 `ElMessage.error` 并在控制台保留诊断信息，不写入 `no-more`；
+- 以本次响应地址解析下一页绝对 URL，并记录已成功加载的 URL（解析/网络失败的 URL 不记录）；
+- 本次响应 `data-filtered-count > 0` 且仍有下一页时：整页无卡片则保持加载锁立即串行请求下一页；部分过滤则在布局更新后重新检查分页节点的观察状态，仍在阈值内才继续；正常非空页或分页节点离开阈值后交回 IntersectionObserver 驱动。
 
 ### 到底约定（重要）
 

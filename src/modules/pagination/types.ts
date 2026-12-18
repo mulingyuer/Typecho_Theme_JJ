@@ -21,4 +21,8 @@ export interface PaginationLoaderOptions {
 	afterAppend?: (items: HTMLElement[]) => void;
 	/** IntersectionObserver 配置，默认 rootMargin 100px（提前触发） */
 	observerOptions?: IntersectionObserverInit;
+	/** 是否启用过滤空页自动续载（首页置顶去重场景专用），默认关闭 */
+	continueFilteredPages?: boolean;
+	/** 开启 continueFilteredPages 时，响应片段中卡片容器的选择器 */
+	responseListSelector?: string;
 }

@@ -1393,78 +1393,106 @@ function reflectGetValue($object, $name)
     return $property->getValue($object);
 }
 
-/**
- * 通过反射设置私有成员
- * @param $object
- * @param $name
- * @param $value
- */
-function reflectSetValue($object, $name, $value)
-{
-    try {
-        $reflect = new ReflectionClass($object);
-        $property = $reflect->getProperty($name);
-        $property->setAccessible(true);
-        $property->setValue($object, $value);
-    } catch (ReflectionException $e) {
-    }
-}
-
 /** 设置置顶文章 */
 function pushStickyArticles($archive)
 {
-    // 是否配置了cid
-    $cidStr = Helper::options()->stickyCidList;
-    if (empty($cidStr) || is_null($cidStr)) {
-        return;
+    $options = Helper::options();
+    $cidString = (string) $options->stickyCidList;
+    $parts = preg_split('/[,，]/u', $cidString);
+    $seenCidMap = array();
+    $cidList = array();
+
+    foreach ($parts ?: array() as $part) {
+        $cid = trim($part);
+
+        if ($cid === '' || !ctype_digit($cid) || (int) $cid <= 0) {
+            continue;
+        }
+
+        $cid = (int) $cid;
+        if (isset($seenCidMap[$cid])) {
+            continue;
+        }
+
+        $seenCidMap[$cid] = true;
+        $cidList[] = $cid;
     }
 
-    $cidList = explode(',', str_replace(' ', '', $cidStr));
     if (empty($cidList)) {
         return;
     }
 
-    // 是否是第一页
-    $currentPage = $archive->getCurrentPage();
-    if ($currentPage !== 1) {
+    $isFirstPage = (int) $archive->getCurrentPage() === 1;
+    $db = Typecho_Db::get();
+    $fields = $isFirstPage
+        ? array(
+            'table.contents.cid',
+            'table.contents.title',
+            'table.contents.slug',
+            'table.contents.created',
+            'table.contents.modified',
+            'table.contents.text',
+            'table.contents.order',
+            'table.contents.authorId',
+            'table.contents.template',
+            'table.contents.type',
+            'table.contents.status',
+            'table.contents.password',
+            'table.contents.commentsNum',
+            'table.contents.allowComment',
+            'table.contents.allowPing',
+            'table.contents.allowFeed',
+            'table.contents.parent',
+        )
+        : array('table.contents.cid');
+
+    $query = $db->select(...$fields)
+        ->from('table.contents')
+        ->where('table.contents.cid IN ?', $cidList)
+        ->where('table.contents.type = ?', 'post')
+        ->where('table.contents.status = ?', 'publish')
+        ->where('table.contents.created < ?', $options->time)
+        ->where('table.contents.password IS NULL OR table.contents.password = ?', '');
+
+    $rows = $db->fetchAll($query);
+    $validCidMap = array();
+    $articleMap = array();
+
+    foreach ($rows as $row) {
+        $cid = (int) $row['cid'];
+        if (!isset($seenCidMap[$cid])) {
+            continue;
+        }
+
+        $validCidMap[$cid] = true;
+        if ($isFirstPage) {
+            $articleMap[$cid] = $row;
+        }
+    }
+
+    // 挂在 parameter 持久配置上：Widget 的普通属性写入 $row，会被后续 push() 覆盖
+    $archive->parameter->stickyCidMap = $validCidMap;
+
+    if (!$isFirstPage || empty($validCidMap)) {
         return;
     }
 
-    $stack = reflectGetValue($archive, 'stack');
-    $articles = array();
+    $stickyCidTag = $options->stickyCidTag;
+    $customTag = !empty($stickyCidTag) ? (string) $stickyCidTag : '';
 
-    reflectSetValue($archive, 'stack', array());
-    reflectSetValue($archive, 'row', array());
-    reflectSetValue($archive, 'length', 0);
-
-    // 开始获取文章
-    $db = Typecho_Db::get();
-    $stickyCidTag = Helper::options()->stickyCidTag;
-    $showTag = !empty($cidStr) && !is_null($cidStr);
-    $isConfiguredTag = !empty($stickyCidTag) && !is_null($stickyCidTag);
     foreach ($cidList as $cid) {
-        $cidArticle = $db->fetchRow($archive->select()->where('cid = ?', $cid));
-        if (empty($cidArticle)) {
-            return;
+        if (!isset($articleMap[$cid])) {
+            continue;
         }
-        // 添加tag
-        if ($showTag) {
-            if ($isConfiguredTag) {
-                $cidArticle['sticky'] = $stickyCidTag;
-            } else {
-                // 默认配置
-                $cidArticle['sticky'] = '<span class="article-card-sticky-tag">置顶</span>';
-            }
-        }
-        $articles[] = $cidArticle;
-    }
 
-    $stack = array_merge($articles, $stack);
+        $cidArticle = $articleMap[$cid];
+        // 仅供文章卡片识别主动压入的置顶实例，不参与 HTML 输出
+        $cidArticle['isStickyArticle'] = true;
+        $cidArticle['sticky'] = $customTag !== ''
+            ? $customTag
+            : '<span class="article-card-sticky-tag">置顶</span>';
 
-    if (count($stack)) {
-        foreach ($stack as $post) {
-            $archive->push($post);
-        }
+        $archive->push($cidArticle);
     }
 }
 
@@ -2152,8 +2180,12 @@ function themeInit($archive)
         promo($archive);
     }
 
-    // 文章置顶
-    if ($archive->is('index')) {
+    // 文章置顶：仅真正的首页文章列表（排除 Feed 与独立页作为首页）
+    $isArticleIndex = $archive->is('index')
+        && !$archive->is('feed')
+        && in_array($archive->parameter->type, array('index', 'index_page'), true);
+
+    if ($isArticleIndex) {
         pushStickyArticles($archive);
     }
 }

@@ -4,6 +4,17 @@
 	}
 }
 
+/* 置顶去重后本页无普通卡片时的按钮模式提示：独立 class，避免影响后续分页导航 */
+.article-sticky-filter-empty {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	height: 120px;
+	font-size: 14px;
+	color: var(--jj-article-empty-color);
+	background-color: var(--jj-article-empty-bg);
+}
+
 /* 文章列表骨架（通用 skeleton 组件的业务定制） */
 .article-skeleton {
 	background-color: var(--jj-skeleton-bg);

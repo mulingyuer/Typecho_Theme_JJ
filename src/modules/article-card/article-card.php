@@ -1,7 +1,24 @@
-<?php $isArticleInfinite = $this->options->paginationType === 'infinite';?>
-<?php $ArticleTarget = $isArticleInfinite ? '_blank' : '_self';?>
-<div class="article-card-wrap hidden">
-  <?php while ($this->next()): ?>
+<?php
+$isArticleInfinite = $this->options->paginationType === 'infinite';
+$ArticleTarget = $isArticleInfinite ? '_blank' : '_self';
+$configuredStickyCidMap = $this->parameter->stickyCidMap ?? null;
+$stickyCidMap = is_array($configuredStickyCidMap) ? $configuredStickyCidMap : array();
+$hasStickyFilter = !empty($stickyCidMap);
+$stickyFilteredCount = 0;
+$stickyRenderedCount = 0;
+ob_start();
+?>
+<?php while ($this->next()): ?>
+<?php
+$articleCid = (int) $this->cid;
+$isStickyInstance = !empty($this->isStickyArticle);
+// 配置为置顶但不是预先压入的实例，属于普通分页结果，跳过以避免重复
+if ($hasStickyFilter && isset($stickyCidMap[$articleCid]) && !$isStickyInstance) {
+  $stickyFilteredCount++;
+  continue;
+}
+$stickyRenderedCount++;
+?>
   <article class="article-card" data-link="<?php $this->permalink();?>" itemscope itemtype="http://schema.org/BlogPosting">
     <a class="article-card-hidden-a" href="<?php $this->permalink();?>" itemprop="url"><?php $this->title();?></a>
     <div class="article-card-head">
@@ -60,4 +77,17 @@
     </div>
   </article>
   <?php endwhile;?>
+<?php
+$articleCardsHtml = ob_get_clean();
+$showFilteredEmptyHint = !$isArticleInfinite && !isAjax() && $hasStickyFilter && $stickyFilteredCount > 0 && $stickyRenderedCount === 0;
+$articleWrapAttributes = 'class="article-card-wrap hidden"';
+if ($hasStickyFilter) {
+  $articleWrapAttributes .= ' data-sticky-filter-enabled="1" data-filtered-count="' . $stickyFilteredCount . '" data-rendered-count="' . $stickyRenderedCount . '"';
+}
+?>
+<div <?php echo $articleWrapAttributes; ?>>
+<?php echo $articleCardsHtml; ?>
+<?php if ($showFilteredEmptyHint): ?>
+  <div class="article-sticky-filter-empty">本页文章已在首页第 1 页置顶显示</div>
+<?php endif;?>
 </div>
