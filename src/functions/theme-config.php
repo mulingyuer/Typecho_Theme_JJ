@@ -136,7 +136,7 @@ function themeConfig($form)
         null,
         '',
         _t('置顶文章cid列表'),
-        _t('请用英文逗号 , 分隔文章cid')
+        _t('用英文或中文逗号分隔文章 cid；重复、非法、非文章、未公开或密码保护的文章会自动忽略；按配置顺序在首页第 1 页置顶')
     );
     $form->addInput($stickyCidList);
     // 文章置顶标题高亮tag

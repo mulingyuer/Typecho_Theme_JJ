@@ -23,6 +23,9 @@ const initArticlePagination = (articleCard: ArticleCard) => {
 		pagination,
 		listContainer,
 		itemSelector: ".article-card",
+		// 仅首页有效置顶集合非空时，才启用过滤空页/短页自动续载
+		continueFilteredPages: listContainer.hasAttribute("data-sticky-filter-enabled"),
+		responseListSelector: ".article-card-wrap",
 		afterAppend(items) {
 			// 新插入的文章卡片补缩略图懒加载
 			items.forEach((card) => articleCard.lazyLoadThumbs(card));
