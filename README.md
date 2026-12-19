@@ -68,6 +68,7 @@ Typecho 主题-《高仿掘金》
 ### 主题配置与 SEO
 
 - 后台「主题设置」可视化配置：head / body 自定义代码插入、备案信息、默认文章主题、翻页类型、头像源、版权声明、DocSearch、副标题与默认分享图等。
+- **主题更新提示**：仅主题设置页由管理员浏览器检查 GitHub 最新稳定 Release，发现新版本时在分类导航上方显示提示卡片（结果缓存 6 小时）；点击「查看更新」跳转对应 Release 页面，不会自动下载或覆盖主题文件，网络异常或限流时静默忽略，不影响配置保存。
 - **自动支持**：标题 / 描述 / 关键词、canonical、统一 `@context + @graph` JSON-LD（WebSite、Organization/Person、WebPage、BlogPosting、BreadcrumbList、ItemList）、OG / Twitter 元数据、分页 `prev/next`、robots 索引策略（可按页面类型或独立页 slug 设置 `noindex`）、百度 / Google / Bing 站长验证、`robots.txt` 生成。
 - **可选填写**：站点副标题、默认分享图与尺寸、页面语言、组织/个人名称与类型、Logo 与尺寸、官方主页 `sameAs`、作者公开名称 / 主页 / 头像 / 简介 / 社交主页；文章与独立页编辑页提供 `seo_title`、`seo_description`、`seo_keywords`、`seo_image`、`seo_canonical`（仅同站绝对 URL）、`seo_noindex`（内容级覆盖页面类型规则）、`seo_references`（可见参考资料区 + JSON-LD `citation`）。
 - **索引策略**：搜索页、空结果归档、通知页、404 默认输出 `noindex,follow`；内容级 `seo_noindex` 优先于页面类型规则；`robots.txt` 只声明真实存在的 sitemap，且不会覆盖人工维护的文件。

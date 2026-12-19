@@ -100,6 +100,26 @@ function themeConfig($form)
     $form->setAttribute('class', 'jj-theme-config');
     $form->setAttribute('data-jj-theme-config', '1');
 
+    // 当前主题版本：以主题根 index.php 文件头的 @version 为准，供前端检查 GitHub Release
+    // SemVer（含预发布/构建后缀，数字标识符禁止前导零）
+    $semverPattern = '/^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:0|[1-9]\d*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/';
+    $themeIndexFile = dirname(__DIR__) . '/index.php';
+    if (!is_file($themeIndexFile) || !is_readable($themeIndexFile)) {
+        error_log('[JJ Theme] 无法读取主题版本文件：' . $themeIndexFile);
+    } else {
+        $themeHeader = file_get_contents($themeIndexFile);
+        if (!is_string($themeHeader) || $themeHeader === '') {
+            error_log('[JJ Theme] 主题版本文件内容为空或读取失败：' . $themeIndexFile);
+        } elseif (
+            preg_match('/@version\s+([^\s*]+)/', $themeHeader, $matches)
+            && preg_match($semverPattern, $matches[1])
+        ) {
+            $form->setAttribute('data-jj-theme-version', $matches[1]);
+        } else {
+            error_log('[JJ Theme] 主题版本文件缺少有效的 @version 声明：' . $themeIndexFile);
+        }
+    }
+
     // head标签底部插入代码
     $headInsertCode = new \Typecho\Widget\Helper\Form\Element\Textarea(
         'headInsertCode',
