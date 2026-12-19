@@ -722,6 +722,44 @@ if ($_SERVER['SCRIPT_NAME'] == __TYPECHO_ADMIN_DIR__ . 'write-post.php' || $_SER
             $titleImg->input->setAttribute('class', 'text jj-cf-input');
             $layout->addItem($titleImg);
         }
+        // 文章 / 独立页共用的 SEO 字段
+        $seoTitle = new Typecho_Widget_Helper_Form_Element_Text('seo_title', null, null, _t('SEO 标题'), _t('建议 20-60 个字符；留空使用文章标题'));
+        $seoTitle->input->setAttribute('class', 'text jj-cf-input');
+        $layout->addItem($seoTitle);
+
+        $seoDescription = new Typecho_Widget_Helper_Form_Element_Textarea('seo_description', null, null, _t('SEO 描述'), _t('建议 80-160 个字符；留空从摘要生成'));
+        $seoDescription->input->setAttribute('class', 'text jj-cf-textarea');
+        $layout->addItem($seoDescription);
+
+        $seoKeywords = new Typecho_Widget_Helper_Form_Element_Text('seo_keywords', null, null, _t('SEO 关键词'), _t('英文逗号分隔，最多 10 个；留空使用分类与标签'));
+        $seoKeywords->input->setAttribute('class', 'text jj-cf-input');
+        $layout->addItem($seoKeywords);
+
+        $seoImage = new Typecho_Widget_Helper_Form_Element_Text('seo_image', null, null, _t('SEO 分享图'), _t('需为 http(s):// 开头的绝对地址；留空使用缩略图或站点默认分享图'));
+        $seoImage->input->setAttribute('class', 'text jj-cf-input');
+        $layout->addItem($seoImage);
+
+        $seoCanonical = new Typecho_Widget_Helper_Form_Element_Text('seo_canonical', null, null, _t('Canonical 覆盖'), _t('仅接受本站完整 http(s) URL，跨站或非法地址会被忽略并回退永久链接'));
+        $seoCanonical->input->setAttribute('class', 'text jj-cf-input');
+        $layout->addItem($seoCanonical);
+
+        $seoNoindex = new Typecho_Widget_Helper_Form_Element_Select(
+            'seo_noindex',
+            array(
+                '' => _t('默认（跟随页面类型规则）'),
+                'noindex' => _t('强制 noindex'),
+                'index' => _t('强制 index'),
+            ),
+            '',
+            _t('索引开关'),
+            _t('内容级设置优先于页面类型默认规则，仅 index / noindex 有效')
+        );
+        $seoNoindex->input->setAttribute('class', 'jj-cf-select');
+        $layout->addItem($seoNoindex);
+
+        $seoReferences = new Typecho_Widget_Helper_Form_Element_Textarea('seo_references', null, null, _t('参考资料'), _t('每行一条，格式「标题 | URL」或直接填写 URL；仅 http(s) 地址会输出到可见引用区和结构化数据'));
+        $seoReferences->input->setAttribute('class', 'text jj-cf-textarea');
+        $layout->addItem($seoReferences);
         // 文章主题
         $markdownTheme = new Typecho_Widget_Helper_Form_Element_Select('markdownTheme', $markdownThemeMap, 'juejin', _t('文章主题'), _t('默认使用掘金主题'));
         $markdownTheme->input->setAttribute('class', 'jj-cf-select');

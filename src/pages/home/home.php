@@ -17,7 +17,7 @@
 ?>
 <?php if (! isAjax()): ?>
   <!DOCTYPE html>
-  <html lang="zh-CN">
+  <html lang="<?php echo headEscape(seoLanguage()); ?>">
   <?php $this->need('/modules/notes/notes.php'); ?>
 
   <head>
@@ -54,6 +54,7 @@
     <?php //body标签底部插入代码 
     ?>
     <?php $this->options->bodyInsertCode(); ?>
+    <?php renderSeoJsonLd($this); ?>
     <?php //typecho 插件挂接点 
     ?>
     <?php $this->footer(); ?>

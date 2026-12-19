@@ -18,6 +18,18 @@
 	min-width: 0;
 }
 
+/* 文本域（SEO 描述 / 参考资料）同样撑满字段值列 */
+.typecho-post-area #custom-field .field-value > div:has(> .jj-cf-textarea) {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.typecho-post-area #custom-field .field-value .jj-cf-textarea {
+	width: 100%;
+	max-width: 460px;
+	min-height: 90px;
+}
+
 /* 文本输入框在字段值列内自适应宽度，过长的 URL 不必横向滚动 */
 .typecho-post-area #custom-field .field-value .jj-cf-input {
 	width: 100%;

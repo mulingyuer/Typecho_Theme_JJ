@@ -8,7 +8,7 @@ if (!defined('__TYPECHO_ROOT_DIR__')) {
  *
  * 通过正则回调为文章中的 h1-h6 标题注入 id="heading-N" 锚点，
  * 同时把标题文本、层级、序号收集到全局 $catalog 数组中，
- * 供后续生成目录树使用。
+ * 供后续生成目录树使用。正文 H1 统一降级为 H2，保证页面仅有一个主标题。
  *
  * @param string $content 文章 HTML 内容
  * @return string 注入锚点后的 HTML 内容
@@ -17,16 +17,35 @@ function addAnchorPoint($content)
 {
     global $catalog;
     global $catalog_count;
+    global $catalog_warnings;
     $catalog = array();
     $catalog_count = 0;
-    $content = preg_replace_callback('/<h([1-6])(.*?)>(.*?)<\/h\1>/i', function ($content) {
+    $catalog_warnings = array();
+    $previousDepth = 0;
+    $content = preg_replace_callback('/<h([1-6])((?:[^>"\']|"[^"]*"|\'[^\']*\')*)>(.*?)<\/h\1>/is', function ($content) use (&$previousDepth) {
         global $catalog;
         global $catalog_count;
+        global $catalog_warnings;
         $catalog_count++;
-        $catalog[] = array('text' => trim(strip_tags($content[3])), 'depth' => $content[1], 'count' => $catalog_count);
-        return '<h' . $content[1] . $content[2] . ' id="heading-' . $catalog_count . '">' . $content[3] . '</h' . $content[1] . '>';
-    }, $content);
-    return $content;
+        $level = (int) $content[1];
+        if ($level === 1) {
+            // 正文 H1 降级为 H2，避免与页面主标题重复
+            $level = 2;
+            $catalog_warnings[] = '正文包含 H1 标题，已按 H2 降级处理以保持页面只有一个主标题';
+        }
+        if ($previousDepth > 0 && $level > $previousDepth + 1) {
+            $catalog_warnings[] = '标题层级存在跳级（H' . $previousDepth . ' 到 H' . $level . '），建议按顺序使用标题层级';
+        }
+        $previousDepth = $level;
+
+        // 移除作者可能自带的 id，避免与目录锚点重复
+        $attributes = preg_replace('/\sid\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)/i', '', (string) $content[2]);
+        $attributes = is_string($attributes) ? $attributes : (string) $content[2];
+        $text = (string) $content[3];
+        $catalog[] = array('text' => trim(strip_tags($text)), 'depth' => $level, 'count' => $catalog_count);
+        return '<h' . $level . $attributes . ' id="heading-' . $catalog_count . '">' . $text . '</h' . $level . '>';
+    }, (string) $content);
+    return is_string($content) ? $content : '';
 }
 
 /**
@@ -41,6 +60,11 @@ function addAnchorPoint($content)
 function getJJDirectoryTree($maxDirectory = 3)
 {
     global $catalog;
+    global $catalog_warnings;
+    if (!empty($catalog_warnings) && is_array($catalog_warnings)) {
+        $warnings = array_values(array_unique($catalog_warnings));
+        echo '<div class="directory-tree-list-warning">' . headEscape(implode('；', $warnings)) . '</div>';
+    }
     if (empty($catalog)) {
         echo '<ul class="directory-tree-list"><div class="directory-tree-list-empty">暂无目录</div></ul>';
         return;
@@ -124,7 +148,8 @@ function generateTreeTemplate($arr, $depth, $currentDepth = 1, $isChildren = fal
         $parts[] = '<ul class="directory-tree-list">';
     }
     foreach ($arr as $item) {
-        $parts[] = '<li class="directory-tree-list-item depth-' . $currentDepth . '"><div class="directory-tree-list-item-link-wrapper"><a class="directory-tree-list-item-link" href="#heading-' . $item['count'] . '" title="' . $item['text'] . '">' . $item['text'] . '</a></div>';
+        $text = headEscape($item['text']);
+        $parts[] = '<li class="directory-tree-list-item depth-' . $currentDepth . '"><div class="directory-tree-list-item-link-wrapper"><a class="directory-tree-list-item-link" href="#heading-' . intval($item['count']) . '" title="' . $text . '">' . $text . '</a></div>';
         if (!empty($item['children']) && $currentDepth < $depth) {
             $parts[] = '<ul class="directory-tree-sub-list">';
             $parts[] = generateTreeTemplate($item['children'], $depth, $currentDepth + 1, true);

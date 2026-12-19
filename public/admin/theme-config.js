@@ -45,22 +45,39 @@
 			fields: [
 				"siteSubtitle",
 				"seoShareImage",
-				"seoOrgName",
-				"seoOrgType",
-				"seoOrgLogo",
-				"seoJsonLd",
+				"seoShareImageWidth",
+				"seoShareImageHeight",
+				"robots",
+				"seoNoindexPages",
 				"seoVerifyBaidu",
 				"seoVerifyGoogle",
 				"seoVerifyBing",
-				"robots",
-				"seoNoindexPages",
 				"seoSitemapUrl"
+			]
+		},
+		{
+			id: "geo",
+			title: "GEO 设置",
+			fields: [
+				"seoJsonLd",
+				"seoOrgName",
+				"seoOrgType",
+				"seoOrgLogo",
+				"seoOrgLogoWidth",
+				"seoOrgLogoHeight",
+				"seoOrgSameAs",
+				"seoAuthorName",
+				"seoAuthorUrl",
+				"seoAuthorAvatar",
+				"seoAuthorBio",
+				"seoAuthorSameAs",
+				"seoLlms"
 			]
 		},
 		{
 			id: "site-info",
 			title: "站点信息",
-			fields: ["filing", "address", "customCopyright"]
+			fields: ["filing", "address", "customCopyright", "seoLanguage"]
 		},
 		{
 			id: "custom-code",

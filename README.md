@@ -68,7 +68,11 @@ Typecho 主题-《高仿掘金》
 ### 主题配置与 SEO
 
 - 后台「主题设置」可视化配置：head / body 自定义代码插入、备案信息、默认文章主题、翻页类型、头像源、版权声明、DocSearch、副标题与默认分享图等。
-- SEO：标题 / 描述 / 关键词、canonical、JSON-LD 结构化数据、robots 索引策略（可按页面类型或独立页 slug 设置 `noindex`）、百度 / Google / Bing 站长验证、站点 Sitemap 地址输出与 `robots.txt` 生成。
+- **自动支持**：标题 / 描述 / 关键词、canonical、统一 `@context + @graph` JSON-LD（WebSite、Organization/Person、WebPage、BlogPosting、BreadcrumbList、ItemList）、OG / Twitter 元数据、分页 `prev/next`、robots 索引策略（可按页面类型或独立页 slug 设置 `noindex`）、百度 / Google / Bing 站长验证、`robots.txt` 生成。
+- **可选填写**：站点副标题、默认分享图与尺寸、页面语言、组织/个人名称与类型、Logo 与尺寸、官方主页 `sameAs`、作者公开名称 / 主页 / 头像 / 简介 / 社交主页；文章与独立页编辑页提供 `seo_title`、`seo_description`、`seo_keywords`、`seo_image`、`seo_canonical`（仅同站绝对 URL）、`seo_noindex`（内容级覆盖页面类型规则）、`seo_references`（可见参考资料区 + JSON-LD `citation`）。
+- **索引策略**：搜索页、空结果归档、通知页、404 默认输出 `noindex,follow`；内容级 `seo_noindex` 优先于页面类型规则；`robots.txt` 只声明真实存在的 sitemap，且不会覆盖人工维护的文件。
+- **llms.txt**：默认开启，在站点根目录生成，仅收录公开、无密码、可索引内容；关闭时仅移除自动生成的文件，不触碰手工维护文件。
+- **回归检查**：`pnpm geo-check`（可配合 `GEO_BASE_URL`、`GEO_CHECK_INSECURE=1` 或 `pnpm geo-check ./pages.json https://jj.test`）校验状态码、canonical、robots、JSON-LD 与首屏 SSR 内容。
 - 文章版权声明支持自定义，配合所属插件可实现友链页样式编辑预览。
 
 ## 配套插件

@@ -1,6 +1,12 @@
 .article-card-wrap {
-	&.hidden {
-		display: none;
+	/* 首屏内容始终可见，骨架屏仅作为视觉层 */
+}
+
+.article-card-title-link {
+	color: inherit;
+	text-decoration: none;
+	&:hover {
+		color: var(--jj-article-card-title-color-hover, inherit);
 	}
 }
 
@@ -15,8 +21,9 @@
 	background-color: var(--jj-article-empty-bg);
 }
 
-/* 文章列表骨架（通用 skeleton 组件的业务定制） */
+/* 文章列表骨架（通用 skeleton 组件的业务定制）：纯视觉层，默认不作为首屏遮挡/隐藏正文 */
 .article-skeleton {
+	display: none !important;
 	background-color: var(--jj-skeleton-bg);
 	padding: 20px;
 	.jj-skeleton-line {

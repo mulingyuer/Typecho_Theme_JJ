@@ -14,8 +14,13 @@ if (seoResponseIsNotFound()) {
 <meta name="renderer" content="webkit">
 <meta name="Author" content="<?php echo headEscape($this->author->screenName); ?>">
 <meta name="robots" content="<?php echo headEscape($headRobots); ?>">
+<?php if ($headDescription !== ''): ?>
 <meta name="description" content="<?php echo headEscape($headDescription); ?>">
-<meta name="keywords" content="<?php echo headEscape(blogKeywords($this)); ?>">
+<?php endif;?>
+<?php $headKeywords = blogKeywords($this); ?>
+<?php if ($headKeywords !== ''): ?>
+<meta name="keywords" content="<?php echo headEscape($headKeywords); ?>">
+<?php endif;?>
 <meta name="path" content="<?php echo headEscape(themeResourceUrl()); ?>">
 <!-- RSS 订阅 -->
 <?php
@@ -42,21 +47,69 @@ echo preg_replace('/^\s*<link\s+rel=["\']canonical["\'][^>]*>\s*/i', '', $typech
 <?php renderSeoPaginationTags($this); ?>
 
 <!-- Open Graph / Facebook -->
+<?php $ogImage = $headImage; ?>
 <meta property="og:type" content="<?php echo $this->is('post') ? 'article' : 'website'; ?>">
+<meta property="og:site_name" content="<?php echo headEscape($this->options->title); ?>">
+<meta property="og:locale" content="<?php echo headEscape(str_replace('-', '_', seoLanguage())); ?>">
 <meta property="og:title" content="<?php echo headEscape($headTitle); ?>">
+<?php if ($headDescription !== ''): ?>
 <meta property="og:description" content="<?php echo headEscape($headDescription); ?>">
-<meta property="og:image" content="<?php echo headEscape($headImage); ?>">
+<?php endif;?>
+<meta property="og:image" content="<?php echo headEscape($ogImage); ?>">
+<?php
+// 仅在图片来自站点默认分享图且配置了尺寸时输出尺寸，避免猜测任意缩略图维度
+$defaultShareImage = seoDefaultShareImage();
+if ($defaultShareImage !== '' && $defaultShareImage === $ogImage):
+    $shareWidth = seoImageDimension('seoShareImageWidth');
+    $shareHeight = seoImageDimension('seoShareImageHeight');
+    if ($shareWidth > 0):
+?>
+<meta property="og:image:width" content="<?php echo $shareWidth; ?>">
+<?php endif;?>
+<?php if ($shareHeight > 0): ?>
+<meta property="og:image:height" content="<?php echo $shareHeight; ?>">
+<?php endif;?>
+<?php endif;?>
 <meta property="og:url" content="<?php echo headEscape($headUrl); ?>">
+<?php if ($this->is('post')): ?>
+<?php if (intval($this->created) > 0): ?>
+<meta property="article:published_time" content="<?php echo headEscape(seoIso8601Date($this->created)); ?>">
+<?php endif;?>
+<?php if (intval($this->modified) > 0): ?>
+<meta property="article:modified_time" content="<?php echo headEscape(seoIso8601Date($this->modified)); ?>">
+<?php endif;?>
+<?php
+$articleSections = is_array($this->categories) ? $this->categories : array();
+foreach (array_slice($articleSections, 0, 5) as $section):
+    $sectionName = isset($section['name']) ? trim((string) $section['name']) : '';
+    if ($sectionName === '') {
+        continue;
+    }
+?>
+<meta property="article:section" content="<?php echo headEscape($sectionName); ?>">
+<?php endforeach;?>
+<?php
+$articleTags = is_array($this->tags) ? $this->tags : array();
+foreach (array_slice($articleTags, 0, 10) as $articleTag):
+    $tagName = isset($articleTag['name']) ? trim((string) $articleTag['name']) : '';
+    if ($tagName === '') {
+        continue;
+    }
+?>
+<meta property="article:tag" content="<?php echo headEscape($tagName); ?>">
+<?php endforeach;?>
+<?php endif;?>
 
 <!-- Twitter -->
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="<?php echo headEscape($headTitle); ?>">
+<?php if ($headDescription !== ''): ?>
 <meta name="twitter:description" content="<?php echo headEscape($headDescription); ?>">
-<meta name="twitter:image" content="<?php echo headEscape($headImage); ?>">
+<?php endif;?>
+<meta name="twitter:image" content="<?php echo headEscape($ogImage); ?>">
 <meta name="twitter:url" content="<?php echo headEscape($headUrl); ?>">
 
-<?php // 结构化数据 JSON-LD 与站长平台验证（仅主题配置后输出） ?>
-<?php renderSeoJsonLd($this); ?>
+<?php // 站长平台验证（仅主题配置后输出；JSON-LD 在页面内容渲染完成后由模板输出） ?>
 <?php renderSeoVerificationTags(); ?>
 
 <?php
@@ -75,6 +128,9 @@ if (
 <link rel="preconnect" href="<?php echo headEscape($gravatarOrigin); ?>" />
 <link rel="dns-prefetch" href="<?php echo headEscape($gravatarOrigin); ?>" />
 <?php endif; ?>
+
+<?php // 分页锚点：无 JavaScript 时仍可点击进入下一页 ?>
+<noscript><style>.jj-pagination--infinite.hidden{display:block !important}.jj-pagination-content>a{display:inline-block !important}</style></noscript>
 
 <!-- config -->
 <?php $cursorTrail = $this->options->isOpenCursorTrail === 'on' ? 'on' : 'off'; ?>

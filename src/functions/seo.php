@@ -13,21 +13,6 @@ if (!defined('__TYPECHO_ROOT_DIR__')) {
  * - 输出到 HTML/JSON 的动态值必须经过转义或 URL 协议校验。
  */
 
-/** robots 内容是否允许被索引 */
-function seoIsIndexable($that)
-{
-    // Ajax 片段、feed 不是完整页面，不参与索引
-    if (isAjax() || $that->is('feed')) {
-        return false;
-    }
-    if (isSeoNoindexPage($that) || isSeoNoindexContent($that) || seoIsNoindexSlug($that)) {
-        return false;
-    }
-
-    $robots = seoOption('robots');
-    return !is_array($robots) || !in_array('all', $robots, true);
-}
-
 /** 读取主题 SEO 配置（options 不是对象时回退到 null，保证页面不因配置缺失而报错） */
 function seoOption($name)
 {
@@ -36,6 +21,49 @@ function seoOption($name)
         return null;
     }
     return isset($options->{$name}) ? $options->{$name} : null;
+}
+
+/** robots 内容是否允许被索引 */
+function seoIsIndexable($that)
+{
+    // Ajax 片段、feed、404 不是完整可索引页面
+    if (isAjax() || $that->is('feed') || seoResponseIsNotFound()) {
+        return false;
+    }
+
+    // 内容级 seo_noindex 优先于页面类型规则，只接受 index / noindex
+    $contentRule = seoContentIndexOverride($that);
+    if ($contentRule === 'noindex') {
+        return false;
+    }
+    if ($contentRule === 'index') {
+        return true;
+    }
+
+    // 低价值页面默认不索引
+    if ($that->is('search') || seoIsNotificationPage($that)) {
+        return false;
+    }
+    if (isSeoNoindexPage($that) || isSeoNoindexContent($that) || seoIsNoindexSlug($that)) {
+        return false;
+    }
+    if (seoIsArchiveEmpty($that)) {
+        return false;
+    }
+
+    $robots = seoOption('robots');
+    return !is_array($robots) || !in_array('all', $robots, true);
+}
+
+/** 内容级 seo_noindex 覆盖值：'index' / 'noindex' / ''（未配置或非法值） */
+function seoContentIndexOverride($that)
+{
+    $fields = seoContentFields($that);
+    if (!isset($fields['seo_noindex']) || !is_string($fields['seo_noindex'])) {
+        return '';
+    }
+    $value = strtolower(trim($fields['seo_noindex']));
+    return in_array($value, array('index', 'noindex'), true) ? $value : '';
 }
 
 /** 主题配置的 robots noindex 页面列表（数组，元素为小写页面标识） */
@@ -63,11 +91,6 @@ function isSeoNoindexPage($that)
         return false;
     }
 
-    // 分页页跟随其第一页的索引策略（归档类型与第一页相同）
-    if (seoGetCurrentPage($that) > 1) {
-        return seoMatchNoindexState($that, $rules);
-    }
-
     return seoMatchNoindexState($that, $rules);
 }
 
@@ -80,8 +103,15 @@ function isSeoNoindexPage($that)
  */
 function seoMatchNoindexState($that, array $rules)
 {
+    // 兼容后台现有 home 选项，同时允许后续统一使用 index
     $archiveTypes = seoCurrentArchiveTypes($that);
     foreach ($archiveTypes as $type) {
+        if ($type === 'index') {
+            if (isset($rules['home']) || isset($rules['index'])) {
+                return true;
+            }
+            continue;
+        }
         if (isset($rules[$type])) {
             return true;
         }
@@ -121,12 +151,7 @@ function seoCurrentArchiveTypes($that)
     return array_values(array_unique($types));
 }
 
-/**
- * 独立页 slug 命中 noindex 规则（后台配置的 noindex 独立页）。
- *
- * @param {*} $that 当前页面对象
- * @return bool
- */
+/** 独立页 slug 命中 noindex 规则（后台配置的 noindex 独立页） */
 function seoIsNoindexSlug($that)
 {
     if (!$that->is('page')) {
@@ -145,17 +170,54 @@ function seoIsNoindexSlug($that)
     return in_array(trim((string) $that->slug), $list, true);
 }
 
+/** 通知类页面默认不索引 */
+function seoIsNotificationPage($that)
+{
+    try {
+        if (!$that->is('page')) {
+            return false;
+        }
+        $template = isset($that->template) ? strtolower(trim((string) $that->template)) : '';
+        $slug = isset($that->slug) ? strtolower(trim((string) $that->slug)) : '';
+        return $template === 'notification.php' || $slug === 'notification';
+    } catch (Throwable $error) {
+        return false;
+    }
+}
+
 /** 私有/密码内容不对外公开，自然不可索引 */
 function isSeoNoindexContent($that)
 {
     try {
-        if (!isset($that->status)) {
-            return false;
+        if (isset($that->status) && $that->status !== 'publish') {
+            return true;
         }
-        return $that->status !== 'publish';
+        if (isset($that->password) && trim((string) $that->password) !== '') {
+            return true;
+        }
     } catch (Throwable $error) {
         return false;
     }
+    return false;
+}
+
+/** 空结果归档页不索引 */
+function seoIsArchiveEmpty($that)
+{
+    try {
+        if ($that->is('single') || $that->is('index')) {
+            return false;
+        }
+        if (!$that->is('archive')) {
+            return false;
+        }
+        if (method_exists($that, 'getTotal')) {
+            return intval($that->getTotal()) <= 0;
+        }
+    } catch (Throwable $error) {
+        return false;
+    }
+    return false;
 }
 
 /** 当前页码（无分页参数时返回 1） */
@@ -197,7 +259,7 @@ function seoNormalizeText($value, $max = 160)
 }
 
 /**
- * 把正文 HTML 清洗为纯文本（去掉脚本/样式与 Markdown 结构）。
+ * 把正文 HTML 清洗为纯文本（去掉脚本/样式、[hide] 私有内容与 Markdown 结构）。
  *
  * @param string $html 正文 HTML
  * @param int $max 最大字符数
@@ -210,9 +272,11 @@ function seoContentPlainText($html, $max = 160)
         return '';
     }
 
-    $html = preg_replace('/<(script|style)\b[^>]*>.*?(?:<\/\1\s*>|$)/isu', ' ', $html);
+    // [hide] 私密内容不进入摘要/描述/llms 等公开输出
+    $html = preg_replace('/\[hide(?:at)?\].*?\[\/hide\]/is', ' ', (string) $html);
+    $html = preg_replace('/<(script|style)\b[^>]*>.*?(?:<\/\1\s*>|$)/isu', ' ', (string) $html);
     $text = trim(html_entity_decode(strip_tags((string) $html), ENT_QUOTES, 'UTF-8'));
-    $text = trim(preg_replace('/\s+/u', ' ', $text));
+    $text = trim((string) preg_replace('/\s+/u', ' ', $text));
     if ($text === '') {
         return '';
     }
@@ -224,8 +288,6 @@ function seoContentPlainText($html, $max = 160)
  * @description: 获取当前页面标题
  * 统一规则：标题项 + 站点名（去重、去掉尾随分隔符）；分页标题附加「第N页」。
  * @param {*} $that 当前页面对象
- * @Date: 2023-03-14 20:50:07
- * @Author: mulingyuer
  */
 function blogTitle($that)
 {
@@ -245,16 +307,7 @@ function blogTitle($that)
         $subtitle = seoNormalizeText(seoOption('siteSubtitle'), 120);
         $parts[] = ($subtitle !== '') ? $siteTitle . ' - ' . $subtitle : $siteTitle;
     } else {
-        // 归档页（分类/标签/搜索/作者/日期）：archiveTitle 提供的语义标题
-        ob_start();
-        $that->archiveTitle(array(
-            'category' => _t('分类 %s 下的文章'),
-            'search' => _t('包含关键字 %s 的文章'),
-            'tag' => _t('标签 %s 下的文章'),
-            'author' => _t('%s 发布的文章'),
-            'date' => _t('%s 发布的文章'),
-        ), '', '');
-        $archiveTitle = trim(strip_tags((string) ob_get_clean()));
+        $archiveTitle = seoArchiveLabel($that, true);
         if ($archiveTitle !== '') {
             $parts[] = $archiveTitle;
         }
@@ -271,9 +324,43 @@ function blogTitle($that)
     $title = implode(' - ', array_values(array_filter($parts, function ($part) {
         return $part !== '';
     })));
-    $title = trim(preg_replace('/\s*-\s*$/', '', $title));
+    $title = trim((string) preg_replace('/\s*-\s*$/', '', $title));
 
     return $title !== '' ? $title : $fallback;
+}
+
+/**
+ * 归档页语义标题（分类/标签/作者/日期/搜索）。
+ *
+ * @param {*} $that
+ * @param bool $sentence 是否使用完整句式，false 时只返回主体名称
+ * @return string
+ */
+function seoArchiveLabel($that, $sentence = false)
+{
+    try {
+        ob_start();
+        if ($sentence) {
+            $that->archiveTitle(array(
+                'category' => _t('分类 %s 下的文章'),
+                'search' => _t('包含关键字 %s 的文章'),
+                'tag' => _t('标签 %s 下的文章'),
+                'author' => _t('%s 发布的文章'),
+                'date' => _t('%s 发布的文章'),
+            ), '', '');
+        } else {
+            $that->archiveTitle(array(
+                'category' => '%s',
+                'search' => '%s',
+                'tag' => '%s',
+                'author' => '%s',
+                'date' => '%s',
+            ), '', '');
+        }
+        return trim(strip_tags((string) ob_get_clean()));
+    } catch (Throwable $error) {
+        return '';
+    }
 }
 
 /** 摘要优先级中的自定义 SEO 字段 */
@@ -290,8 +377,6 @@ function seoContentFields($that)
  * 优先级：自定义 seo_description → 文章/独立页摘要 → 分类/标签/作者描述 → 站点默认描述。
  * @param {*} $that 当前页面对象
  * @param {*} $max 最大字符数，推荐在25-160之间
- * @Date: 2023-05-14 23:22:44
- * @Author: mulingyuer
  */
 function blogDescription($that, $max = 160)
 {
@@ -324,12 +409,7 @@ function isSeoArchiveDescription($that)
     }
 }
 
-/**
- * 读取当前归档的分类/标签描述文本。
- *
- * @param {*} $that 当前页面对象
- * @return string
- */
+/** 读取当前归档的分类/标签描述文本 */
 function seoArchiveDescription($that)
 {
     try {
@@ -365,9 +445,6 @@ function seoArchiveDescription($that)
 /**
  * @description: 获取当前页面关键词
  * 保留标题、分类、标签与站点关键词的去重与长度限制，不做堆砌。
- * @param {*} $that 当前页面对象
- * @Date: 2023-03-14 21:02:23
- * @Author: mulingyuer
  */
 function blogKeywords($that)
 {
@@ -398,11 +475,6 @@ function blogKeywords($that)
 
 /**
  * 生成分页 URL：伪静态走路由，未开启时回退 index.php?page=N。
- * 复用 Core 的 makeUriByRequest() 只处理 query，pathinfo 形式需自行拼路由。
- *
- * @param {*} $that 当前页面对象
- * @param int $page 目标页码（>=1）
- * @return string
  */
 function seoPaginationUrl($that, $page)
 {
@@ -443,12 +515,21 @@ function seoPaginationUrl($that, $page)
 
 /**
  * @description: seo链接（canonical 基准，分页页输出自身规范 URL）
- * @param {*} $that 当前页面对象
- * @Date: 2023-03-14 21:20:53
- * @Author: mulingyuer
+ * 文章/独立页支持同站绝对 URL 的 seo_canonical 覆盖，跨站或非法值被忽略。
  */
 function seoUrl($that)
 {
+    if ($that->is('single')) {
+        $fields = seoContentFields($that);
+        $canonical = isset($fields['seo_canonical']) ? trim((string) $fields['seo_canonical']) : '';
+        if ($canonical !== '') {
+            $siteUrl = (string) Helper::options()->siteUrl;
+            if (isSafeHttpUrl($canonical) && isSafeSameSiteUrl($canonical, $siteUrl)) {
+                return $canonical;
+            }
+        }
+    }
+
     $page = seoGetCurrentPage($that);
     if ($page > 1) {
         $paginationUrl = seoPaginationUrl($that, $page);
@@ -491,9 +572,6 @@ function seoAbsoluteUrl($url)
 /**
  * @description: seo图片（OG/Twitter/JSON-LD 共用）
  * 优先级：自定义 seo_image → 文章缩略图 → 站点默认分享图 → 主题兜底图。
- * @param {*} $that 当前页面对象
- * @Date: 2023-03-14 21:30:30
- * @Author: mulingyuer
  */
 function seoImage($that)
 {
@@ -512,28 +590,37 @@ function seoImage($that)
         }
     }
 
-    $default = seoNormalizeText(seoOption('seoShareImage'), 500);
+    $default = seoDefaultShareImage();
     if ($default !== '') {
-        $image = seoAbsoluteUrl($default);
-        if (isSafeImageUrl($image)) {
-            return $image;
-        }
+        return $default;
     }
 
     return themeResourceUrl('/images/favicon/web-app-manifest-512x512.png');
 }
 
+/** 站点默认分享图（已校验安全协议） */
+function seoDefaultShareImage()
+{
+    $default = seoNormalizeText(seoOption('seoShareImage'), 500);
+    if ($default === '') {
+        return '';
+    }
+    $image = seoAbsoluteUrl($default);
+    return isSafeImageUrl($image) ? $image : '';
+}
+
+/** 读取配置的图片尺寸（正整数，未配置或非法返回 0） */
+function seoImageDimension($option)
+{
+    $value = intval(seoOption($option));
+    return ($value > 0 && $value <= 20000) ? $value : 0;
+}
+
 /**
  * @description: 父级菜单是否高亮
- * @param {*} $activeSlug 选中的菜单slug，也就是名称
- * @param {*} $category 父级分类信息
- * @param {*} $children 子级分类信息
- * @Date: 2023-03-18 22:24:19
- * @Author: mulingyuer
  */
 function isParentActive($activeSlug, $category, $children)
 {
-
     $flag = false;
     if (!is_array($children)) {
         return $flag;
@@ -573,9 +660,6 @@ function secondaryAllActive($that, $category, $children)
 
 /**
  * 判断当前是否处于 404/错误页（用于 canonical 回退站点根、robots 不索引）。
- * 兼容读取 response 私有状态与归档对象的错误标记。
- *
- * @return bool
  */
 function seoResponseIsNotFound()
 {
@@ -587,6 +671,15 @@ function seoResponseIsNotFound()
         }
     } catch (Throwable $error) {
         // 继续走归档判定
+    }
+
+    try {
+        $archive = Typecho_Widget::widget('Widget_Archive');
+        if (is_object($archive) && $archive->is('error')) {
+            return true;
+        }
+    } catch (Throwable $error) {
+        // 忽略
     }
 
     return false;
@@ -610,9 +703,6 @@ function seoRobotsMeta($that)
 /**
  * 归档页分页的 prev/next 关系链接（列表页分页指向自身规范 URL）。
  * 评论分页（comment-page-*）不输出 rel，避免与文章 canonical 形成循环。
- *
- * @param {*} $that 当前页面对象
- * @return array{prev:string,next:string}
  */
 function seoPaginationLinks($that)
 {
@@ -656,12 +746,7 @@ function seoPaginationLinks($that)
     return $links;
 }
 
-/**
- * 渲染 head 中的分页关系标签。
- *
- * @param {*} $that 当前页面对象
- * @return void
- */
+/** 渲染 head 中的分页关系标签 */
 function renderSeoPaginationTags($that)
 {
     $links = seoPaginationLinks($that);
@@ -673,76 +758,14 @@ function renderSeoPaginationTags($that)
     }
 }
 
-/**
- * 组装 JSON-LD 结构化数据图。
- *
- * @param {*} $that 当前页面对象
- * @return array<string,array>
- */
-function seoBuildJsonLd($that)
+/** 站点内容语言（主题配置缺失或非法时回退 zh-CN） */
+function seoLanguage()
 {
-    $options = Helper::options();
-    $siteName = seoNormalizeText($options->title, 120);
-    $siteDescription = seoNormalizeText($options->description, 300);
-    $siteUrl = rtrim((string) $options->siteUrl, '/');
-    $schema = 'https://schema.org';
-
-    $website = array(
-        '@context' => $schema,
-        '@type' => 'WebSite',
-        'name' => $siteName,
-        'url' => $siteUrl . '/',
-        'inLanguage' => 'zh-CN',
-    );
-    if ($siteDescription !== '') {
-        $website['description'] = $siteDescription;
+    $language = trim((string) seoOption('seoLanguage'));
+    if ($language !== '' && preg_match('/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/', $language) === 1) {
+        return $language;
     }
-
-    $organization = array(
-        '@context' => $schema,
-        '@type' => seoOrganizationType(),
-        'name' => seoOrganizationName($siteName),
-        'url' => $siteUrl . '/',
-    );
-    $logo = seoLogoUrl();
-    if ($logo !== '') {
-        $organization['logo'] = $logo;
-    }
-
-    $graph = array($website, $organization);
-
-    if ($that->is('single')) {
-        $graph[] = seoBlogPostingJsonLd($that, $organization, $siteUrl);
-    } elseif ($that->is('index')) {
-        $graph[] = array(
-            '@context' => $schema,
-            '@type' => 'CollectionPage',
-            'name' => $siteName,
-            'url' => seoUrl($that),
-            'inLanguage' => 'zh-CN',
-        );
-    } else {
-        $type = 'WebPage';
-        if ($that->is('category') || $that->is('tag')) {
-            $type = 'CollectionPage';
-        } elseif ($that->is('author')) {
-            $type = 'ProfilePage';
-        }
-        $pageData = array(
-            '@context' => $schema,
-            '@type' => $type,
-            'name' => blogTitle($that),
-            'url' => seoUrl($that),
-            'inLanguage' => 'zh-CN',
-        );
-        $description = blogDescription($that, 200);
-        if ($description !== '') {
-            $pageData['description'] = $description;
-        }
-        $graph[] = $pageData;
-    }
-
-    return $graph;
+    return 'zh-CN';
 }
 
 /** 组织类型：配置为 person 时输出 Person，否则 Organization */
@@ -777,40 +800,423 @@ function seoLogoUrl()
     return $logo;
 }
 
+/** 读取多行/逗号分隔的 sameAs 地址，只保留安全 http(s) URL */
+function seoSameAsList($value)
+{
+    if (!is_string($value) || trim($value) === '') {
+        return array();
+    }
+    $parts = preg_split('/[\r\n,]+/', $value);
+    $urls = array();
+    foreach (is_array($parts) ? $parts : array() as $part) {
+        $url = trim((string) $part);
+        if ($url !== '' && isSafeHttpUrl($url) && !in_array($url, $urls, true)) {
+            $urls[] = $url;
+        }
+        if (count($urls) >= 20) {
+            break;
+        }
+    }
+    return $urls;
+}
+
+/** 作者公开资料配置（后台主题设置） */
+function seoAuthorProfile()
+{
+    $profile = array(
+        'name' => seoNormalizeText(seoOption('seoAuthorName'), 120),
+        'url' => '',
+        'avatar' => '',
+        'bio' => seoNormalizeText(seoOption('seoAuthorBio'), 300),
+        'sameAs' => seoSameAsList(seoOption('seoAuthorSameAs')),
+    );
+    $url = trim((string) seoOption('seoAuthorUrl'));
+    if ($url !== '') {
+        $absolute = seoAbsoluteUrl($url);
+        if (isSafeHttpUrl($absolute)) {
+            $profile['url'] = $absolute;
+        }
+    }
+    $avatar = trim((string) seoOption('seoAuthorAvatar'));
+    if ($avatar !== '') {
+        $absolute = seoAbsoluteUrl($avatar);
+        if (isSafeImageUrl($absolute)) {
+            $profile['avatar'] = $absolute;
+        }
+    }
+    return $profile;
+}
+
+/** 当前文章/页面的作者实体数据（与可见页面作者一致） */
+function seoContentAuthor($that)
+{
+    $profile = seoAuthorProfile();
+    $author = array(
+        'name' => $profile['name'],
+        'url' => $profile['url'],
+        'avatar' => $profile['avatar'],
+        'bio' => $profile['bio'],
+        'sameAs' => $profile['sameAs'],
+    );
+    try {
+        if (isset($that->author->screenName)) {
+            $name = seoNormalizeText($that->author->screenName, 100);
+            if ($name !== '') {
+                $author['name'] = $name;
+            }
+        }
+        $permalink = seoAbsoluteUrl($that->author->permalink);
+        if (isSafeHttpUrl($permalink)) {
+            $author['url'] = $permalink;
+        }
+    } catch (Throwable $error) {
+        // 使用配置回退
+    }
+    return $author;
+}
+
+/** 作者实体 @id（有作者页 URL 时指向作者页，否则使用站点 Person 身份） */
+function seoAuthorId(array $author, $siteUrl)
+{
+    $url = isset($author['url']) ? trim((string) $author['url']) : '';
+    if ($url !== '' && isSafeHttpUrl($url)) {
+        return $url . '#person';
+    }
+    return $siteUrl . '/#person';
+}
+
+/** 组装 JSON-LD 作者 Person 实体 */
+function seoPersonEntity(array $author, $id)
+{
+    $entity = array(
+        '@type' => 'Person',
+        '@id' => $id,
+        'name' => $author['name'] !== '' ? $author['name'] : Helper::options()->title,
+    );
+    if (!empty($author['url']) && isSafeHttpUrl($author['url'])) {
+        $entity['url'] = $author['url'];
+    }
+    if (!empty($author['bio'])) {
+        $entity['description'] = $author['bio'];
+    }
+    if (!empty($author['avatar']) && isSafeImageUrl($author['avatar'])) {
+        $entity['image'] = array('@type' => 'ImageObject', 'url' => $author['avatar']);
+    }
+    if (!empty($author['sameAs'])) {
+        $entity['sameAs'] = array_values($author['sameAs']);
+    }
+    return $entity;
+}
+
 /**
- * 文章 JSON-LD（BlogPosting），字段与页面可见内容保持一致。
+ * 组装 JSON-LD 结构化数据图（统一 @context + @graph）。
+ * 需在文章列表渲染完成后调用，以便 ItemList 收集到首屏 SSR 条目。
  *
  * @param {*} $that 当前页面对象
- * @param array $organization 站点身份
- * @param string $siteUrl 站点基址（不含尾斜杠）
- * @return array
+ * @return array<string,mixed>
  */
-function seoBlogPostingJsonLd($that, array $organization, $siteUrl)
+function seoBuildJsonLd($that)
 {
-    $schema = 'https://schema.org';
+    $options = Helper::options();
+    $siteName = seoNormalizeText($options->title, 120);
+    $siteDescription = seoNormalizeText($options->description, 300);
+    $siteUrl = rtrim((string) $options->siteUrl, '/');
+    $pageUrl = seoUrl($that);
+    $language = seoLanguage();
+    $orgType = seoOrganizationType();
+    $identityId = $siteUrl . '/#' . ($orgType === 'Person' ? 'person' : 'organization');
+    $websiteId = $siteUrl . '/#website';
+    $pageId = $pageUrl . '#webpage';
+
+    $identity = array(
+        '@type' => $orgType,
+        '@id' => $identityId,
+        'name' => seoOrganizationName($siteName),
+        'url' => $siteUrl . '/',
+    );
+    $logo = seoLogoUrl();
+    if ($logo !== '') {
+        $logoImage = array('@type' => 'ImageObject', 'url' => $logo);
+        $logoWidth = seoImageDimension('seoOrgLogoWidth');
+        $logoHeight = seoImageDimension('seoOrgLogoHeight');
+        if ($logoWidth > 0) {
+            $logoImage['width'] = $logoWidth;
+        }
+        if ($logoHeight > 0) {
+            $logoImage['height'] = $logoHeight;
+        }
+        $identity['logo'] = $logoImage;
+    }
+    $orgSameAs = seoSameAsList(seoOption('seoOrgSameAs'));
+    if (!empty($orgSameAs)) {
+        $identity['sameAs'] = $orgSameAs;
+    }
+    if ($orgType === 'Person') {
+        $profile = seoAuthorProfile();
+        if ($profile['bio'] !== '') {
+            $identity['description'] = $profile['bio'];
+        }
+        if ($profile['avatar'] !== '') {
+            $identity['image'] = array('@type' => 'ImageObject', 'url' => $profile['avatar']);
+        }
+    }
+
+    $website = array(
+        '@type' => 'WebSite',
+        '@id' => $websiteId,
+        'url' => $siteUrl . '/',
+        'name' => $siteName,
+        'inLanguage' => $language,
+        'publisher' => array('@id' => $identityId),
+    );
+    if ($siteDescription !== '') {
+        $website['description'] = $siteDescription;
+    }
+    // 站点搜索可用时声明 SearchAction，目标与 Typecho 搜索路由一致
+    $searchIndex = rtrim((string) $options->index, '/');
+    if ($searchIndex === '') {
+        $searchIndex = $siteUrl;
+    }
+    $website['potentialAction'] = array(
+        '@type' => 'SearchAction',
+        'target' => array(
+            '@type' => 'EntryPoint',
+            'urlTemplate' => $searchIndex . '/search/{search_term_string}/',
+        ),
+        'query-input' => 'required name=search_term_string',
+    );
+
+    $graph = array($identity, $website);
+    $isNotFound = seoResponseIsNotFound();
+    $isPost = !$isNotFound && $that->is('post');
+    $isPage = !$isNotFound && $that->is('page');
+    $isIndex = !$isNotFound && $that->is('index') && !$that->is('feed');
+    $isSearch = !$isNotFound && $that->is('search');
+    $isArchive = !$isNotFound && !$isPost && !$isPage && !$isIndex && $that->is('archive');
+
+    if ($isPost) {
+        $pageType = 'WebPage';
+    } elseif ($isPage) {
+        $slug = isset($that->slug) ? strtolower((string) $that->slug) : '';
+        if (strpos($slug, 'about') !== false) {
+            $pageType = 'AboutPage';
+        } elseif (strpos($slug, 'contact') !== false) {
+            $pageType = 'ContactPage';
+        } else {
+            $pageType = 'WebPage';
+        }
+    } elseif ($isIndex) {
+        $pageType = 'CollectionPage';
+    } elseif ($isArchive) {
+        if ($that->is('author')) {
+            $pageType = 'ProfilePage';
+        } elseif ($that->is('category') || $that->is('tag')) {
+            $pageType = 'CollectionPage';
+        } elseif ($isSearch) {
+            $pageType = 'WebPage';
+        } else {
+            $pageType = 'CollectionPage';
+        }
+    } else {
+        $pageType = 'WebPage';
+    }
+
+    $pageEntity = array(
+        '@type' => $pageType,
+        '@id' => $pageId,
+        'url' => $pageUrl,
+        'name' => $isNotFound ? seoNormalizeText(_t('页面未找到'), 120) : blogTitle($that),
+        'inLanguage' => $language,
+        'isPartOf' => array('@id' => $websiteId),
+    );
+    $description = $isNotFound ? '' : blogDescription($that, 200);
+    if ($description !== '') {
+        $pageEntity['description'] = $description;
+    }
+
+    // 面包屑
+    $breadcrumb = seoBuildBreadcrumb($that, $siteUrl, $pageUrl, $isNotFound);
+    if ($breadcrumb !== null) {
+        $pageEntity['breadcrumb'] = array('@id' => $breadcrumb['@id']);
+    }
+
+    $graph[] = $pageEntity;
+
+    // 文章实体
+    if ($isPost) {
+        $author = seoContentAuthor($that);
+        $authorId = seoAuthorId($author, $siteUrl);
+        $graph[] = seoPersonEntity($author, $authorId);
+
+        $post = seoBlogPostingJsonLd($that, $identityId, $authorId, $siteUrl, $pageId, $language);
+        $graph[] = $post;
+        $pageEntity['mainEntity'] = array('@id' => $post['@id']);
+        if (isset($post['image'])) {
+            $pageEntity['primaryImageOfPage'] = $post['image'];
+        }
+    } elseif ($isPage) {
+        $pageEntity['mainEntity'] = array('@id' => $pageId);
+    }
+
+    // 作者归档 ProfilePage 的主体
+    if ($isArchive && $that->is('author')) {
+        $profile = seoAuthorProfile();
+        $label = seoArchiveLabel($that, false);
+        if ($profile['name'] === '' && $label !== '') {
+            $profile['name'] = $label;
+        }
+        $personId = $pageUrl . '#person';
+        $graph[] = seoPersonEntity($profile, $personId);
+        $pageEntity['mainEntity'] = array('@id' => $personId);
+    }
+
+    // 列表页 ItemList：仅包含当前 SSR 首屏已公开文章
+    if (($isIndex || ($isArchive && !$isSearch)) && !seoIsArchiveEmpty($that)) {
+        $items = seoCollectItemList();
+        if (!empty($items)) {
+            $itemList = seoBuildItemList($items, $pageUrl);
+            if ($itemList !== null) {
+                $graph[] = $itemList;
+                $pageEntity['mainEntity'] = array('@id' => $itemList['@id']);
+            }
+        }
+    }
+
+    if ($breadcrumb !== null) {
+        $graph[] = $breadcrumb;
+    }
+
+    return array(
+        '@context' => 'https://schema.org',
+        '@graph' => $graph,
+    );
+}
+
+/**
+ * 收集 article-card.php 在 SSR 时登记的首屏文章条目。
+ * @return array<int,array{title:string,url:string}>
+ */
+function seoCollectItemList()
+{
+    global $jjSeoItemList;
+    if (!is_array($jjSeoItemList)) {
+        return array();
+    }
+    $items = array();
+    foreach ($jjSeoItemList as $item) {
+        $title = isset($item['title']) ? seoNormalizeText($item['title'], 200) : '';
+        $url = isset($item['url']) ? trim((string) $item['url']) : '';
+        if ($title === '' || !isSafeHttpUrl($url)) {
+            continue;
+        }
+        $items[] = array('title' => $title, 'url' => $url);
+    }
+    return $items;
+}
+
+/** 组装 ItemList 实体 */
+function seoBuildItemList(array $items, $pageUrl)
+{
+    if (empty($items)) {
+        return null;
+    }
+    $elements = array();
+    $position = 0;
+    foreach ($items as $item) {
+        $position++;
+        $elements[] = array(
+            '@type' => 'ListItem',
+            'position' => $position,
+            'url' => $item['url'],
+            'name' => $item['title'],
+        );
+    }
+    return array(
+        '@type' => 'ItemList',
+        '@id' => $pageUrl . '#itemlist',
+        'itemListElement' => $elements,
+        'numberOfItems' => count($elements),
+    );
+}
+
+/**
+ * 组装 BreadcrumbList 实体；首页/搜索/404 不输出面包屑。
+ *
+ * @return array|null
+ */
+function seoBuildBreadcrumb($that, $siteUrl, $pageUrl, $isNotFound)
+{
+    if ($isNotFound || $that->is('index') || $that->is('search')) {
+        return null;
+    }
+
+    $crumbs = array(
+        array('name' => seoNormalizeText(_t('首页'), 60), 'url' => $siteUrl . '/'),
+    );
+
+    if ($that->is('post')) {
+        $categories = isset($that->categories) && is_array($that->categories) ? $that->categories : array();
+        if (!empty($categories[0])) {
+            $category = $categories[0];
+            $name = seoNormalizeText($category['name'] ?? '', 120);
+            $url = isset($category['permalink']) ? seoAbsoluteUrl($category['permalink']) : '';
+            if ($name !== '' && isSafeHttpUrl($url)) {
+                $crumbs[] = array('name' => $name, 'url' => $url);
+            }
+        }
+        $crumbs[] = array('name' => seoNormalizeText($that->title, 200), 'url' => $pageUrl);
+    } elseif ($that->is('page')) {
+        $crumbs[] = array('name' => seoNormalizeText($that->title, 200), 'url' => $pageUrl);
+    } elseif ($that->is('category') || $that->is('tag') || $that->is('author') || $that->is('date')) {
+        $label = seoArchiveLabel($that, false);
+        if ($label !== '') {
+            $crumbs[] = array('name' => seoNormalizeText($label, 200), 'url' => $pageUrl);
+        }
+    } else {
+        return null;
+    }
+
+    $elements = array();
+    foreach ($crumbs as $crumb) {
+        if (!isSafeHttpUrl($crumb['url']) || $crumb['name'] === '') {
+            continue;
+        }
+        $elements[] = array(
+            '@type' => 'ListItem',
+            'position' => count($elements) + 1,
+            'name' => $crumb['name'],
+            'item' => $crumb['url'],
+        );
+    }
+    if (count($elements) <= 1) {
+        return null;
+    }
+
+    return array(
+        '@type' => 'BreadcrumbList',
+        '@id' => $pageUrl . '#breadcrumb',
+        'itemListElement' => $elements,
+    );
+}
+
+/**
+ * 文章 JSON-LD（BlogPosting），字段与页面可见内容保持一致。
+ */
+function seoBlogPostingJsonLd($that, $identityId, $authorId, $siteUrl, $pageId, $language)
+{
     $title = seoNormalizeText($that->title, 200);
     $description = blogDescription($that, 200);
     $permalink = seoAbsoluteUrl($that->permalink);
     $image = seoImage($that);
-    $authorName = '';
-    try {
-        $authorName = isset($that->author->screenName)
-            ? seoNormalizeText($that->author->screenName, 100)
-            : '';
-    } catch (Throwable $error) {
-        $authorName = '';
-    }
 
     $post = array(
-        '@context' => $schema,
         '@type' => 'BlogPosting',
-        'mainEntityOfPage' => array(
-            '@type' => 'WebPage',
-            '@id' => $permalink,
-        ),
+        '@id' => $permalink . '#article',
+        'mainEntityOfPage' => array('@id' => $pageId),
+        'isPartOf' => array('@id' => $siteUrl . '/#website'),
         'headline' => $title,
         'url' => $permalink,
-        'inLanguage' => 'zh-CN',
+        'inLanguage' => $language,
     );
     if ($description !== '') {
         $post['description'] = $description;
@@ -824,43 +1230,40 @@ function seoBlogPostingJsonLd($that, array $organization, $siteUrl)
             $post['datePublished'] = $published;
         }
     }
-    if ($modified > 0 && $modified !== $created) {
+    if ($modified > 0) {
         $edited = seoIso8601Date($modified);
         if ($edited !== '') {
             $post['dateModified'] = $edited;
         }
     }
 
-    if ($authorName !== '') {
-        $post['author'] = array(
-            '@type' => 'Person',
-            'name' => $authorName,
-        );
-        try {
-            $authorUrl = seoAbsoluteUrl($that->author->permalink);
-            if (isSafeHttpUrl($authorUrl)) {
-                $post['author']['url'] = $authorUrl;
-            }
-        } catch (Throwable $error) {
-            // 作者地址不可用时只保留名称
-        }
-    }
-
-    $post['publisher'] = array(
-        '@type' => $organization['@type'],
-        'name' => $organization['name'],
-        'url' => $organization['url'],
-    );
-    $logo = seoLogoUrl();
-    if ($logo !== '') {
-        $post['publisher']['logo'] = array(
-            '@type' => 'ImageObject',
-            'url' => $logo,
-        );
-    }
+    $post['author'] = array('@id' => $authorId);
+    $post['publisher'] = array('@id' => $identityId);
 
     if (isSafeImageUrl($image)) {
-        $post['image'] = array($image);
+        $imageObject = array('@type' => 'ImageObject', 'url' => $image);
+        $defaultImage = seoDefaultShareImage();
+        if ($defaultImage !== '' && $defaultImage === $image) {
+            $width = seoImageDimension('seoShareImageWidth');
+            $height = seoImageDimension('seoShareImageHeight');
+            if ($width > 0) {
+                $imageObject['width'] = $width;
+            }
+            if ($height > 0) {
+                $imageObject['height'] = $height;
+            }
+        }
+        $post['image'] = $imageObject;
+    }
+
+    $categories = isset($that->categories) && is_array($that->categories) ? $that->categories : array();
+    $categoryNames = array_values(array_filter(array_map(function ($category) {
+        return seoNormalizeText($category['name'] ?? '', 100);
+    }, $categories), function ($name) {
+        return $name !== '';
+    }));
+    if (!empty($categoryNames)) {
+        $post['articleSection'] = array_slice($categoryNames, 0, 5);
     }
 
     $keywords = blogKeywords($that);
@@ -868,7 +1271,65 @@ function seoBlogPostingJsonLd($that, array $organization, $siteUrl)
         $post['keywords'] = $keywords;
     }
 
+    // 正文字数 / 阅读时长 / 评论数（仅基于可见公开信息）
+    $plain = seoContentPlainText($that->content, 1000000);
+    if ($plain !== '') {
+        $plainLength = function_exists('mb_strlen') ? mb_strlen($plain, 'UTF-8') : strlen($plain);
+        $post['wordCount'] = max(1, $plainLength);
+        $minutes = max(1, (int) ceil($plainLength / 250));
+        $post['timeRequired'] = 'PT' . $minutes . 'M';
+    }
+    $commentsNum = isset($that->commentsNum) ? intval($that->commentsNum) : 0;
+    if ($commentsNum > 0) {
+        $post['interactionStatistic'] = array(
+            '@type' => 'InteractionCounter',
+            'interactionType' => array('@type' => 'CommentAction'),
+            'userInteractionCount' => $commentsNum,
+        );
+    }
+
+    $citations = seoReferences($that);
+    if (!empty($citations)) {
+        $post['citation'] = array_map(function ($reference) {
+            return $reference['url'];
+        }, $citations);
+    }
+
     return $post;
+}
+
+/** 读取 seo_references 自定义字段，只保留合法的 http(s) 引用 */
+function seoReferences($that)
+{
+    $fields = seoContentFields($that);
+    if (!isset($fields['seo_references']) || !is_string($fields['seo_references'])) {
+        return array();
+    }
+    $references = array();
+    foreach (preg_split('/\r?\n/', $fields['seo_references']) ?: array() as $line) {
+        $line = trim($line);
+        if ($line === '') {
+            continue;
+        }
+        $title = '';
+        $url = $line;
+        $separator = strpos($line, '|');
+        if ($separator !== false) {
+            $title = trim(substr($line, 0, $separator));
+            $url = trim(substr($line, $separator + 1));
+        }
+        if (!isSafeHttpUrl($url)) {
+            continue;
+        }
+        $references[] = array(
+            'title' => $title !== '' ? seoNormalizeText($title, 160) : $url,
+            'url' => $url,
+        );
+        if (count($references) >= 20) {
+            break;
+        }
+    }
+    return $references;
 }
 
 /** 时间戳转 ISO8601（站点时区） */
@@ -895,14 +1356,16 @@ function seoSafeTimezone($timezone)
 }
 
 /**
- * 渲染 JSON-LD script 标签（包含完整 @graph 数组）。
- *
- * @param {*} $that 当前页面对象
- * @return void
+ * 渲染 JSON-LD script 标签（统一 @context + @graph）。
+ * 由页面模板在正文/列表渲染完成后调用一次。
  */
 function renderSeoJsonLd($that)
 {
-    if (seoOption('seoJsonLd') !== 'on') {
+    static $rendered = false;
+    if ($rendered) {
+        return;
+    }
+    if (seoOption('seoJsonLd') === 'off') {
         return;
     }
 
@@ -921,30 +1384,35 @@ function renderSeoJsonLd($that)
     // 防止 <script> 内容里出现 "</" 造成脚本提前结束
     $json = preg_replace('/<\//', '<\\/', $json);
     echo '<script type="application/ld+json">' . "\n" . (string) $json . "\n" . '</script>' . "\n";
+    $rendered = true;
 }
 
 /**
- * 渲染站点验证 meta（仅配置后输出）。
- *
- * @return void
+ * 渲染站点验证 meta（仅配置后输出，名称遵循各平台约定）。
  */
 function renderSeoVerificationTags()
 {
-    $names = array('seoVerifyBaidu', 'seoVerifyGoogle', 'seoVerifyBing');
-    foreach ($names as $name) {
-        $value = trim((string) seoOption($name));
-        if ($value === '' || strlen($value) > 200 || preg_match('/[\r\n<>"\']/', $value) === 1) {
+    $verifications = array(
+        'seoVerifyBaidu' => array('name' => 'baidu-site-verification', 'max' => 200),
+        'seoVerifyGoogle' => array('name' => 'google-site-verification', 'max' => 200),
+        'seoVerifyBing' => array('name' => 'msvalidate.01', 'max' => 200),
+    );
+
+    foreach ($verifications as $option => $rule) {
+        $value = trim((string) seoOption($option));
+        if (
+            $value === ''
+            || strlen($value) > $rule['max']
+            || preg_match('/[\r\n<>"\']/', $value) === 1
+        ) {
             continue;
         }
-        echo '<meta name="verify-' . headEscape($name) . '" content="' . headEscape($value) . '">' . "\n";
+        echo '<meta name="' . $rule['name'] . '" content="' . headEscape($value) . '">' . "\n";
     }
 }
 
 /**
  * @description: 固定的一些其他页面
- * @param {*} $that 当前页面对象
- * @Date: 2023-03-22 00:40:07
- * @Author: mulingyuer
  */
 function isOtherPage($that)
 {

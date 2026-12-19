@@ -18,9 +18,25 @@ if ($hasStickyFilter && isset($stickyCidMap[$articleCid]) && !$isStickyInstance)
   continue;
 }
 $stickyRenderedCount++;
+
+// 首屏 SSR 条目登记，供页面底部 JSON-LD ItemList 使用
+if (!isAjax()) {
+  global $jjSeoItemList;
+  if (!is_array($jjSeoItemList)) {
+    $jjSeoItemList = array();
+  }
+  $jjSeoItemList[] = array(
+    'title' => (string) $this->title,
+    'url' => seoAbsoluteUrl($this->permalink),
+  );
+}
+$thumbnail = articleThumbnail($this);
+$thumbnailUrl = $thumbnail !== '' ? seoAbsoluteUrl($thumbnail) : '';
+if ($thumbnailUrl !== '' && !isSafeImageUrl($thumbnailUrl)) {
+  $thumbnailUrl = '';
+}
 ?>
-  <article class="article-card" data-link="<?php $this->permalink();?>" itemscope itemtype="http://schema.org/BlogPosting">
-    <a class="article-card-hidden-a" href="<?php $this->permalink();?>" itemprop="url"><?php $this->title();?></a>
+  <article class="article-card" data-link="<?php $this->permalink();?>" itemscope itemtype="https://schema.org/BlogPosting">
     <div class="article-card-head">
       <span class="article-card-user" itemprop="author">
         <span itemprop="name" rel="author"><?php $this->author();?></span>
@@ -41,7 +57,7 @@ $stickyRenderedCount++;
     </div>
     <div class="article-card-body">
       <div class="article-card-main">
-        <h2 class="article-card-title" itemprop="name headline"><?php $this->sticky();?><?php $this->title();?></h2>
+        <h2 class="article-card-title" itemprop="name headline"><?php $this->sticky();?><a class="article-card-title-link" href="<?php $this->permalink();?>" target="<?php echo $ArticleTarget; ?>" itemprop="url"><?php $this->title();?></a></h2>
         <p class="article-card-desc" itemprop="articleBody"><?php $this->excerpt(300);?></p>
         <div class="article-card-footer" >
           <div class="article-card-footer-left" itemprop="interactionCount">
@@ -68,10 +84,9 @@ $stickyRenderedCount++;
           <?php endif;?>
         </div>
       </div>
-      <?php $thumbnail = articleThumbnail($this);?>
-      <?php if ($thumbnail !== ''): ?>
+      <?php if ($thumbnailUrl !== ''): ?>
       <div class="article-card-thumb">
-        <img class="article-card-thumb-img" src="<?php $this->options->themeUrl('/images/loading.gif');?>" data-src="<?php echo htmlspecialchars($thumbnail); ?>" data-error="<?php $this->options->themeUrl('/images/loading_error.gif');?>" alt="<?php echo htmlspecialchars($this->title); ?>">
+        <img class="article-card-thumb-img" src="<?php echo headEscape($thumbnailUrl); ?>" loading="lazy" decoding="async" data-error="<?php $this->options->themeUrl('/images/loading_error.gif');?>" alt="<?php echo headEscape($this->title); ?>">
       </div>
       <?php endif;?>
     </div>
@@ -80,7 +95,7 @@ $stickyRenderedCount++;
 <?php
 $articleCardsHtml = ob_get_clean();
 $showFilteredEmptyHint = !$isArticleInfinite && !isAjax() && $hasStickyFilter && $stickyFilteredCount > 0 && $stickyRenderedCount === 0;
-$articleWrapAttributes = 'class="article-card-wrap hidden"';
+$articleWrapAttributes = 'class="article-card-wrap"';
 if ($hasStickyFilter) {
   $articleWrapAttributes .= ' data-sticky-filter-enabled="1" data-filtered-count="' . $stickyFilteredCount . '" data-rendered-count="' . $stickyRenderedCount . '"';
 }
