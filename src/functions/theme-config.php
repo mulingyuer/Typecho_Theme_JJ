@@ -558,8 +558,8 @@ function themeConfig($form)
     $form->addInput($seoFileRefreshInterval);
 
     // 分类化配置页静态资源（非输入项，仅负责输出 link/script 标签）
-    $cssUrl = headEscape(themeResourceUrl('/admin/theme-config.css'));
-    $jsUrl = headEscape(themeResourceUrl('/admin/theme-config.js'));
+    $cssUrl = headEscape(themeVersionedResourceUrl('/admin/theme-config.css'));
+    $jsUrl = headEscape(themeVersionedResourceUrl('/admin/theme-config.js'));
 
     $cssLink = new \Typecho\Widget\Helper\Layout(
         'link',

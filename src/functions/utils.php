@@ -17,6 +17,42 @@ function themeResourceUrl($path = '')
 }
 
 /**
+ * @description: 生成带内容哈希版本号的主题静态资源 URL。
+ * 后台固定地址资源不走 Vite 哈希，需按文件内容版本化以避免长期缓存旧文件；
+ * 文件缺失或不可读取时返回原始 URL，避免阻断主题页面。
+ * @param string $path 相对于主题根目录的资源路径
+ * @return string
+ */
+function themeVersionedResourceUrl($path)
+{
+    $path = ltrim((string) $path, '/');
+    $url = themeResourceUrl('/' . $path);
+
+    if ($path === '' || str_contains($path, '..')) {
+        return $url;
+    }
+
+    static $versions = array();
+    if (!array_key_exists($path, $versions)) {
+        $file = dirname(__DIR__) . DIRECTORY_SEPARATOR
+            . str_replace('/', DIRECTORY_SEPARATOR, $path);
+        $hash = is_file($file) && is_readable($file)
+            ? hash_file('sha256', $file)
+            : false;
+
+        $versions[$path] = is_string($hash) ? substr($hash, 0, 12) : '';
+    }
+
+    $version = $versions[$path];
+    if ($version === '') {
+        return $url;
+    }
+
+    $separator = str_contains($url, '?') ? '&' : '?';
+    return $url . $separator . 'v=' . rawurlencode($version);
+}
+
+/**
  * @description: 转义头部模板中的动态 HTML 文本或属性值
  * @param mixed $value
  * @return string
@@ -686,7 +722,7 @@ function themeCustomFieldStyles()
         'link',
         array(
             'rel' => 'stylesheet',
-            'href' => headEscape(themeResourceUrl('/admin/custom-fields.css')),
+            'href' => headEscape(themeVersionedResourceUrl('/admin/custom-fields.css')),
             'class' => 'jj-custom-fields-css',
             'style' => 'display:none'
         )
