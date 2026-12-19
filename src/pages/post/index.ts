@@ -20,7 +20,7 @@ import "@/modules/article-tool";
 import "@/modules/post/next-article";
 import "@/modules/post/mobile-directory-tree";
 import emitter from "@/utils/mittEvent";
-import "@/modules/post/article-detail-recommended";
+import "@/modules/recommended-article";
 
 class PostRightSticky {
 	/** 瀹瑰櫒 */

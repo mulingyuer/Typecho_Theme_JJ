@@ -32,8 +32,8 @@
           <?php $this->need('/modules/post/latest-posts/latest-posts.php');?>
           <div class="post-right-sticky">
           <?php $this->need('/modules/post/directory-tree/directory-tree.php');?>
+          <?php $this->need('/modules/recommended-article/recommended-article.php');?>
           <?php $this->need('/modules/post/next-article/next-article.php');?>
-          <?php $this->need('/modules/post/article-detail-recommended/article-detail-recommended.php');?>
           </div>
         </div>
       </div>

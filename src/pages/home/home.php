@@ -43,7 +43,7 @@
           </div>
           <div class="main-right">
             <?php $this->need('/modules/home/recent-comments/recent-comments.php'); ?>
-            <?php $this->need('/modules/home/recommended-article/recommended-article.php'); ?>
+            <?php $this->need('/modules/recommended-article/recommended-article.php'); ?>
             <?php $this->need('/modules/home/theme-tool/theme-tool.php'); ?>
             <?php $this->need('/modules/footer/footer.php'); ?>
           </div>

@@ -1,15 +1,28 @@
-<?php $list = getHomeRecommendedArticleList();?>
-<?php if (!empty($list)): ?>
+<?php $list = getHomeRecommendedArticleList(); ?>
+<?php
+$currentCid = $this->is('single') ? (int) $this->cid : 0;
+$visibleList = array();
+
+foreach ($list as $item) {
+    $title = isset($item['title']) ? trim((string) $item['title']) : '';
+    $permalink = isset($item['permalink']) ? trim((string) $item['permalink']) : '';
+    if ($title === '' || $permalink === '') {
+        continue;
+    }
+    if ($currentCid > 0 && isset($item['cid']) && (int) $item['cid'] === $currentCid) {
+        continue;
+    }
+    $visibleList[] = $item;
+}
+?>
+<?php if (!empty($visibleList)): ?>
   <div class="recommended-article">
     <div class="recommended-article-content">
-      <?php foreach ($list as $item): ?>
+      <?php foreach ($visibleList as $item): ?>
         <?php
-          $title = isset($item['title']) ? (string) $item['title'] : '';
-          $permalink = isset($item['permalink']) ? (string) $item['permalink'] : '';
-          if ($title === '' || $permalink === '') {
-              continue;
-          }
-          $thumb = isset($item['thumb']) ? (string) $item['thumb'] : '';
+          $title = trim((string) $item['title']);
+          $permalink = trim((string) $item['permalink']);
+          $thumb = isset($item['thumb']) ? trim((string) $item['thumb']) : '';
           $emptyBg = themeResourceUrl('/images/home_recommended_article_empty.jpg');
         ?>
         <article class="recommended-article-item" itemscope itemtype="https://schema.org/Article">

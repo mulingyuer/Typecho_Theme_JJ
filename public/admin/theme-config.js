@@ -16,8 +16,6 @@
 				"stickyCidTag",
 				"homeRecommendedArticleCidList",
 				"homeRecommendedArticleTag",
-				"articleRecommendedArticleCid",
-				"articleRecommendedArticleTag",
 				"defaultMarkdownTheme"
 			]
 		},

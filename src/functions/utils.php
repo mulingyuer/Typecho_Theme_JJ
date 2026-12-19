@@ -1603,7 +1603,7 @@ function isSafeImageUrl($url)
     return isSafeHttpUrl($url);
 }
 
-/** 获取首页右侧推荐文章列表 */
+/** 获取首页与文章详情页共用右侧推荐文章列表 */
 function getHomeRecommendedArticleList()
 {
     // 请求级缓存：同一请求内多次调用不重复读取配置与文章
@@ -2131,32 +2131,6 @@ function getAdminUrl($page = "")
 
     // 拼接并返回完整的 URL
     return $adminUrl . $page . ".php";
-}
-
-/** 获取文章详情页右侧推荐文章 */
-function getArticleDetailRecommended()
-{
-    // 是否配置了cid
-    $cid = Helper::options()->articleRecommendedArticleCid;
-    if (empty($cid) || is_null($cid)) {
-        return null;
-    }
-
-    // 提取文章数据
-    $cidArticle = Helper::widgetById('Contents', $cid);
-    if (empty($cidArticle)) {
-        return null;
-    }
-
-    $fields = parseFields($cidArticle->fields);
-
-    return array(
-        'cid' => $cidArticle->cid,
-        'title' => $cidArticle->title,
-        'permalink' => $cidArticle->permalink,
-        'date' => $cidArticle->created,
-        'thumb' => isset($fields['thumb']) ? $fields['thumb'] : ''
-    );
 }
 
 //主题themeInit函数

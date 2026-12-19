@@ -149,43 +149,24 @@ function themeConfig($form)
     );
     $form->addInput($stickyCidTag);
 
-    // 首页右侧推荐文章cid列表
+    // 首页及文章页共用右侧推荐文章cid列表
     $homeRecommendedArticleCidList = new \Typecho\Widget\Helper\Form\Element\Text(
         'homeRecommendedArticleCidList',
         null,
         '',
-        _t('首页右侧推荐文章cid列表'),
-        _t('用英文逗号分隔文章cid，最多取前3篇，重复或无效cid自动忽略；仅支持文章类型cid，文章需配置自定义字段 thumb 作为缩略图')
+        _t('首页及文章页推荐文章cid列表'),
+        _t('首页与文章详情页共用该配置，用英文逗号分隔文章cid，最多取前3篇，重复或无效cid自动忽略；仅支持文章类型cid，文章页会自动过滤当前文章')
     );
     $form->addInput($homeRecommendedArticleCidList);
-    // 首页右侧推荐文章tag
+    // 首页及文章页共用右侧推荐文章tag
     $homeRecommendedArticleTag = new \Typecho\Widget\Helper\Form\Element\Text(
         'homeRecommendedArticleTag',
         null,
         '推荐',
-        _t('首页右侧推荐文章tag文字'),
-        _t('推荐2个文字')
+        _t('首页及文章页推荐文章标签'),
+        _t('首页与文章详情页共用，推荐2个文字')
     );
     $form->addInput($homeRecommendedArticleTag);
-
-    // 文章详情页右侧推荐文章cid
-    $articleRecommendedArticleCid = new \Typecho\Widget\Helper\Form\Element\Text(
-        'articleRecommendedArticleCid',
-        null,
-        '',
-        _t('文章详情页右侧推荐文章cid'),
-        _t('只能填写一个文章cid，务必配置好文章自定义缩略图字段！！！')
-    );
-    $form->addInput($articleRecommendedArticleCid);
-    // 文章详情页右侧推荐文章tag
-    $articleRecommendedArticleTag = new \Typecho\Widget\Helper\Form\Element\Text(
-        'articleRecommendedArticleTag',
-        null,
-        '推荐',
-        _t('文章详情页右侧推荐文章tag文字'),
-        _t('推荐2个文字')
-    );
-    $form->addInput($articleRecommendedArticleTag);
 
     $defaultMarkdownTheme = new \Typecho\Widget\Helper\Form\Element\Select(
         'defaultMarkdownTheme',
