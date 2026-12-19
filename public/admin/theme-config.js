@@ -71,7 +71,8 @@
 				"seoAuthorAvatar",
 				"seoAuthorBio",
 				"seoAuthorSameAs",
-				"seoLlms"
+				"seoLlms",
+				"seoFileRefreshInterval"
 			]
 		},
 		{

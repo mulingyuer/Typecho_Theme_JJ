@@ -71,8 +71,9 @@ Typecho 主题-《高仿掘金》
 - **自动支持**：标题 / 描述 / 关键词、canonical、统一 `@context + @graph` JSON-LD（WebSite、Organization/Person、WebPage、BlogPosting、BreadcrumbList、ItemList）、OG / Twitter 元数据、分页 `prev/next`、robots 索引策略（可按页面类型或独立页 slug 设置 `noindex`）、百度 / Google / Bing 站长验证、`robots.txt` 生成。
 - **可选填写**：站点副标题、默认分享图与尺寸、页面语言、组织/个人名称与类型、Logo 与尺寸、官方主页 `sameAs`、作者公开名称 / 主页 / 头像 / 简介 / 社交主页；文章与独立页编辑页提供 `seo_title`、`seo_description`、`seo_keywords`、`seo_image`、`seo_canonical`（仅同站绝对 URL）、`seo_noindex`（内容级覆盖页面类型规则）、`seo_references`（可见参考资料区 + JSON-LD `citation`）。
 - **索引策略**：搜索页、空结果归档、通知页、404 默认输出 `noindex,follow`；内容级 `seo_noindex` 优先于页面类型规则；`robots.txt` 只声明真实存在的 sitemap，且不会覆盖人工维护的文件。
-- **llms.txt**：默认开启，在站点根目录生成，仅收录公开、无密码、可索引内容；关闭时仅移除自动生成的文件，不触碰手工维护文件。
-- **回归检查**：`pnpm geo-check`（可配合 `GEO_BASE_URL`、`GEO_CHECK_INSECURE=1` 或 `pnpm geo-check ./pages.json https://jj.test`）校验状态码、canonical、robots、JSON-LD 与首屏 SSR 内容。
+- **自动文件刷新**：`robots.txt` 与 `llms.txt` 生成到站点根目录；仅在文件缺失、超过后台配置的刷新间隔（默认 6 小时，可选 1 / 6 / 12 / 24 小时）或站点地址、标题、描述、sitemap、noindex 等全局配置签名变化时重建，未过期请求不扫描内容。写入使用同目录临时文件原子替换，失败时保留最后一次有效文件；人工维护的文件不会被覆盖，关闭 `llms.txt` 只清理带自动生成标记的文件。
+- **llms.txt**：默认开启，仅收录公开、无密码、可索引内容，按 `(created, cid)` 游标分批读取全部内容（无总量上限），内容过滤与页面 SEO 规则保持一致；它只负责内容发现，不改变 `robots.txt` 的访问许可语义。
+- **回归检查**：`pnpm geo-check`（可配合 `GEO_BASE_URL`、`GEO_CHECK_INSECURE=1`、`GEO_CHECK_LLMS=1`、`GEO_CHECK_LLMS_FORBIDDEN` 或 `pnpm geo-check ./pages.json https://jj.test`）校验状态码、canonical、robots、llms.txt（严格 UTF-8、绝对链接、去重）、JSON-LD 与首屏 SSR 内容；页面清单的 `llms` 类型支持 `expectMinLinks` 做首尾与批次边界链接抽查。
 - 文章版权声明支持自定义，配合所属插件可实现友链页样式编辑预览。
 
 ## 配套插件

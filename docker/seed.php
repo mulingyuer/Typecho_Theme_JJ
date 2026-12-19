@@ -8,9 +8,30 @@ if (PHP_SAPI !== 'cli') {
 }
 
 $arguments = array_slice($argv, 1);
-$cleanOnly = $arguments === array('--clean');
-if ($arguments !== array() && !$cleanOnly) {
-    fwrite(STDERR, "Usage: php seed.php [--clean]\n");
+$cleanOnly = false;
+$postCount = 60;
+$postCountSpecified = false;
+foreach ($arguments as $argument) {
+    if ($argument === '--clean') {
+        $cleanOnly = true;
+        continue;
+    }
+    if (strpos($argument, '--posts=') === 0) {
+        $rawCount = substr($argument, strlen('--posts='));
+        if (!preg_match('/^\d+$/', $rawCount) || (int) $rawCount < 1 || (int) $rawCount > 1000) {
+            fwrite(STDERR, "Invalid --posts value: {$rawCount}. Must be an integer between 1 and 1000.\n");
+            exit(2);
+        }
+        $postCount = (int) $rawCount;
+        $postCountSpecified = true;
+        continue;
+    }
+    fwrite(STDERR, "Unknown argument: {$argument}\n");
+    fwrite(STDERR, "Usage: php seed.php [--clean] [--posts=<1-1000>]\n");
+    exit(2);
+}
+if ($cleanOnly && $postCountSpecified) {
+    fwrite(STDERR, "Cannot combine --clean with --posts.\n");
     exit(2);
 }
 
@@ -221,7 +242,7 @@ try {
     $postIds = array();
     $commentCounts = array();
 
-    for ($index = 1; $index <= 60; $index++) {
+    for ($index = 1; $index <= $postCount; $index++) {
         $number = str_pad((string) $index, 3, '0', STR_PAD_LEFT);
         $created = random_int($oldestCreated, $latestCreated);
         $paragraphs = array();

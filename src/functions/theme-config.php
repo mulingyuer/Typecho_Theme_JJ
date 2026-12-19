@@ -523,6 +523,20 @@ function themeConfig($form)
     );
     $form->addInput($seoLlms);
 
+    $seoFileRefreshInterval = new \Typecho\Widget\Helper\Form\Element\Select(
+        'seoFileRefreshInterval',
+        array(
+            '3600' => _t('1 小时'),
+            '21600' => _t('6 小时（推荐）'),
+            '43200' => _t('12 小时'),
+            '86400' => _t('24 小时'),
+        ),
+        '21600',
+        _t('robots.txt / llms.txt 刷新间隔'),
+        _t('文件过期后由下一次普通页面访问触发刷新；人工维护的文件不会被覆盖')
+    );
+    $form->addInput($seoFileRefreshInterval);
+
     // 分类化配置页静态资源（非输入项，仅负责输出 link/script 标签）
     $cssUrl = headEscape(themeResourceUrl('/admin/theme-config.css'));
     $jsUrl = headEscape(themeResourceUrl('/admin/theme-config.js'));

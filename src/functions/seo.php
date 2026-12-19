@@ -151,23 +151,53 @@ function seoCurrentArchiveTypes($that)
     return array_values(array_unique($types));
 }
 
+/** 后台配置的 noindex 独立页 slug 列表 */
+function seoNoindexSlugList()
+{
+    $slugs = seoOption('seoNoindexPages');
+    if (!is_string($slugs) || trim($slugs) === '') {
+        return array();
+    }
+    return array_values(array_filter(array_map('trim', explode(',', $slugs)), function ($slug) {
+        return $slug !== '';
+    }));
+}
+
+/** 独立页 slug 是否命中 noindex 列表 */
+function seoIsNoindexSlugValue($slug)
+{
+    $slug = trim((string) $slug);
+    if ($slug === '') {
+        return false;
+    }
+    return in_array($slug, seoNoindexSlugList(), true);
+}
+
 /** 独立页 slug 命中 noindex 规则（后台配置的 noindex 独立页） */
 function seoIsNoindexSlug($that)
 {
     if (!$that->is('page')) {
         return false;
     }
-    $slugs = seoOption('seoNoindexPages');
-    if (!is_string($slugs) || trim($slugs) === '') {
+    return seoIsNoindexSlugValue(isset($that->slug) ? $that->slug : '');
+}
+
+/**
+ * 通知类独立页判定（基于类型/slug/template，供当前请求与文件生成共用）。
+ *
+ * @param mixed $type 内容类型 post/page
+ * @param mixed $slug 内容 slug
+ * @param mixed $template 模板文件名
+ * @return bool
+ */
+function seoIsNotificationTemplate($type, $slug, $template)
+{
+    if (strtolower(trim((string) $type)) !== 'page') {
         return false;
     }
-    $list = array_filter(array_map('trim', explode(',', $slugs)), function ($slug) {
-        return $slug !== '';
-    });
-    if (empty($list)) {
-        return false;
-    }
-    return in_array(trim((string) $that->slug), $list, true);
+    $template = strtolower(trim((string) $template));
+    $slug = strtolower(trim((string) $slug));
+    return $template === 'notification.php' || $slug === 'notification';
 }
 
 /** 通知类页面默认不索引 */
@@ -177,12 +207,72 @@ function seoIsNotificationPage($that)
         if (!$that->is('page')) {
             return false;
         }
-        $template = isset($that->template) ? strtolower(trim((string) $that->template)) : '';
-        $slug = isset($that->slug) ? strtolower(trim((string) $that->slug)) : '';
-        return $template === 'notification.php' || $slug === 'notification';
+        return seoIsNotificationTemplate(
+            'page',
+            isset($that->slug) ? $that->slug : '',
+            isset($that->template) ? $that->template : ''
+        );
     } catch (Throwable $error) {
         return false;
     }
+}
+
+/**
+ * 内容类型规则是否 noindex（robots 页面类型规则、通知页、noindex 独立页 slug）。
+ * 内容级 seo_noindex 覆盖由调用方先行判断；草稿/密码/未来时间由 seoIsPublicContentRow 负责。
+ *
+ * @param mixed $type 内容类型 post/page
+ * @param mixed $slug 内容 slug
+ * @param mixed $template 模板文件名
+ * @return bool
+ */
+function seoContentTypeIsNoindex($type, $slug, $template)
+{
+    $type = strtolower(trim((string) $type));
+    if ($type !== 'post' && $type !== 'page') {
+        return false;
+    }
+    if (seoIsNotificationTemplate($type, $slug, $template)) {
+        return true;
+    }
+    if ($type === 'page' && seoIsNoindexSlugValue($slug)) {
+        return true;
+    }
+
+    $rules = seoNoindexRules();
+    if (empty($rules)) {
+        return false;
+    }
+    return isset($rules[$type]) || isset($rules['single']) || isset($rules['all']);
+}
+
+/**
+ * 内容行是否公开可收录：类型合规、已发布、无密码、非未来时间。
+ * 供 llms.txt 文件生成时校验查询行与 Widget 元数据。
+ *
+ * @param array $row 内容行（至少包含 type/status/password/created）
+ * @param int $cutoff 当前时间戳（含等号视为未来内容）
+ * @return bool
+ */
+function seoIsPublicContentRow(array $row, $cutoff)
+{
+    $type = isset($row['type']) ? (string) $row['type'] : '';
+    if ($type !== 'post' && $type !== 'page') {
+        return false;
+    }
+    $status = isset($row['status']) ? (string) $row['status'] : '';
+    if ($status !== 'publish') {
+        return false;
+    }
+    $password = isset($row['password']) ? trim((string) $row['password']) : '';
+    if ($password !== '') {
+        return false;
+    }
+    $created = isset($row['created']) ? (int) $row['created'] : 0;
+    if ($created <= 0 || $created >= (int) $cutoff) {
+        return false;
+    }
+    return true;
 }
 
 /** 私有/密码内容不对外公开，自然不可索引 */

@@ -24,7 +24,8 @@ type PageType =
 	| "error"
 	| "feed"
 	| "ajax"
-	| "robots";
+	| "robots"
+	| "llms";
 
 interface PageExpectation {
 	url: string;
@@ -33,6 +34,8 @@ interface PageExpectation {
 	expectStatus?: number;
 	/** 仅做基础状态码检查（如 robots/feed） */
 	statusOnly?: boolean;
+	/** llms 边界测试：要求至少包含指定数量的 Markdown 链接，并抽查首尾与批次边界链接返回 200 */
+	expectMinLinks?: number;
 }
 
 interface PagesFile {
@@ -43,6 +46,8 @@ interface PagesFile {
 interface FetchResult {
 	status: number;
 	body: string;
+	/** 原始响应字节，用于严格 UTF-8 校验 */
+	bytes: Uint8Array;
 	headers: Record<string, string | string[] | undefined>;
 	url: string;
 }
@@ -69,13 +74,20 @@ async function requestUrl(url: string, headers: Record<string, string> = {}, red
 					requestUrl(nextUrl, headers, redirects + 1).then(resolvePromise, reject);
 					return;
 				}
-				res.setEncoding("utf8");
-				const chunks: string[] = [];
-				res.on("data", (chunk: string) => chunks.push(chunk));
+				const chunks: Uint8Array[] = [];
+				res.on("data", (chunk: Buffer) => chunks.push(new Uint8Array(chunk)));
 				res.on("end", () => {
+					const total = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
+					const bytes = new Uint8Array(total);
+					let offset = 0;
+					for (const chunk of chunks) {
+						bytes.set(chunk, offset);
+						offset += chunk.length;
+					}
 					resolvePromise({
 						status,
-						body: chunks.join(""),
+						body: new TextDecoder("utf-8").decode(bytes),
+						bytes,
 						headers: res.headers,
 						url
 					});
@@ -196,6 +208,112 @@ function hasArticleLinks(html: string): boolean {
 	);
 }
 
+function getMarkdownLinkUrls(text: string): string[] {
+	const urls: string[] = [];
+	const pattern = /\[[^\]]*\]\(([^)]*)\)/g;
+	let match: RegExpExecArray | null;
+	while ((match = pattern.exec(text)) !== null) {
+		urls.push(match[1]);
+	}
+	return urls;
+}
+
+function validateLlms(page: PageExpectation, result: FetchResult): string[] {
+	const errors: string[] = [];
+	let text: string;
+	try {
+		text = new TextDecoder("utf-8", { fatal: true }).decode(result.bytes);
+	} catch {
+		return ["llms.txt 不是有效的 UTF-8 文本"];
+	}
+	if (!/<!--\s*由 JJ 主题自动生成 llms\.txt/.test(text)) {
+		errors.push("llms.txt 缺少自动生成标记");
+	}
+	if (!/^# \S/m.test(text)) {
+		errors.push("llms.txt 缺少一级标题");
+	}
+	if (!/JJ-SEO-SIGNATURE: [0-9a-f]{64}/.test(text)) {
+		errors.push("llms.txt 缺少自动生成签名");
+	}
+	const links = getMarkdownLinkUrls(text);
+	for (const link of links) {
+		if (!/^https?:\/\/\S+$/i.test(link)) {
+			errors.push(`llms.txt 存在非绝对 HTTP(S) 链接: ${link}`);
+		}
+	}
+	const seen = new Set<string>();
+	for (const link of links) {
+		if (seen.has(link)) {
+			errors.push(`llms.txt 存在重复 URL: ${link}`);
+		}
+		seen.add(link);
+	}
+	if (/\/admin\b/i.test(text) || /(^|[^a-z])admin([^a-z]|$)/i.test(text)) {
+		errors.push("llms.txt 不应包含后台地址");
+	}
+	if (/seed\d+@example\.com/i.test(text)) {
+		errors.push("llms.txt 不应包含测试邮箱");
+	}
+	if (/\[hide(?:at)?\]/i.test(text)) {
+		errors.push("llms.txt 不应包含 [hide] 原始短代码");
+	}
+	const forbidden = (process.env.GEO_CHECK_LLMS_FORBIDDEN ?? "")
+		.split(",")
+		.map((item) => item.trim())
+		.filter((item) => item !== "");
+	for (const marker of forbidden) {
+		if (text.includes(marker)) {
+			errors.push(`llms.txt 不应包含禁止内容: ${marker}`);
+		}
+	}
+	if (typeof page.expectMinLinks === "number" && links.length < page.expectMinLinks) {
+		errors.push(`llms.txt 链接数 ${links.length} 小于期望 ${page.expectMinLinks}`);
+	}
+	return errors;
+}
+
+function getBoundaryIndexes(count: number): number[] {
+	if (count <= 0) return [];
+	const indexes = new Set<number>([0, count - 1]);
+	for (const boundary of [99, 100, 199, 200]) {
+		if (boundary < count) {
+			indexes.add(boundary);
+		}
+		if (boundary + 1 < count) {
+			indexes.add(boundary + 1);
+		}
+	}
+	return [...indexes].filter((index) => index >= 0 && index < count).sort((a, b) => a - b);
+}
+
+async function checkLlmsBoundaryLinks(result: FetchResult): Promise<string[]> {
+	const errors: string[] = [];
+	let text: string;
+	try {
+		text = new TextDecoder("utf-8", { fatal: true }).decode(result.bytes);
+	} catch {
+		return errors;
+	}
+	const links = getMarkdownLinkUrls(text).filter((link) => /^https?:\/\//i.test(link));
+	const checks = await Promise.all(
+		getBoundaryIndexes(links.length).map(async (index) => {
+			const link = links[index];
+			try {
+				const response = await requestUrl(link);
+				return response.status === 200 ? "" : `llms.txt 第 ${index + 1} 条链接返回 ${response.status}: ${link}`;
+			} catch (error) {
+				return `llms.txt 第 ${index + 1} 条链接请求失败: ${link} (${(error as Error).message})`;
+			}
+		})
+	);
+	for (const message of checks) {
+		if (message !== "") {
+			errors.push(message);
+		}
+	}
+	return errors;
+}
+
 function validatePage(page: PageExpectation, result: FetchResult): string[] {
 	const errors: string[] = [];
 	const type = page.type ?? "home";
@@ -204,7 +322,7 @@ function validatePage(page: PageExpectation, result: FetchResult): string[] {
 	if (result.status !== expectStatus) {
 		errors.push(`期望状态码 ${expectStatus}，实际 ${result.status}`);
 	}
-	if (page.statusOnly || type === "robots") {
+	if (page.statusOnly || type === "robots" || type === "llms") {
 		if (type === "robots") {
 			if (!/User-agent:/i.test(result.body)) {
 				errors.push("robots.txt 缺少 User-agent");
@@ -215,6 +333,9 @@ function validatePage(page: PageExpectation, result: FetchResult): string[] {
 					errors.push(`无效的 Sitemap 声明: ${line}`);
 				}
 			}
+		}
+		if (type === "llms") {
+			errors.push(...validateLlms(page, result));
 		}
 		return errors;
 	}
@@ -320,13 +441,18 @@ function validatePage(page: PageExpectation, result: FetchResult): string[] {
 }
 
 function buildDefaultPages(baseUrl: string): PageExpectation[] {
-	return [
+	const pages: PageExpectation[] = [
 		{ url: `${baseUrl}/`, type: "home", indexable: true },
 		{ url: `${baseUrl}/robots.txt`, type: "robots", statusOnly: true },
 		{ url: `${baseUrl}/feed/`, type: "feed", statusOnly: true },
 		{ url: `${baseUrl}/search/geo-check/`, type: "search", indexable: false },
 		{ url: `${baseUrl}/geo-check-not-found-${Date.now()}/`, type: "error", indexable: false }
 	];
+	// llms.txt 可后台关闭，默认不强制检查；设置 GEO_CHECK_LLMS=1 或使用专项页面清单显式启用
+	if (process.env.GEO_CHECK_LLMS === "1" || process.env.GEO_CHECK_LLMS === "true") {
+		pages.splice(2, 0, { url: `${baseUrl}/llms.txt`, type: "llms", statusOnly: true });
+	}
+	return pages;
 }
 
 function loadPages(args: string[], cliBase?: string): { baseUrl: string; pages: PageExpectation[] } {
@@ -377,7 +503,11 @@ async function main(): Promise<void> {
 			}
 			try {
 				const result = await requestUrl(page.url, headers);
-				return { page, type, result, errors: validatePage(page, result) };
+				const errors = validatePage(page, result);
+				if (type === "llms" && typeof page.expectMinLinks === "number") {
+					errors.push(...(await checkLlmsBoundaryLinks(result)));
+				}
+				return { page, type, result, errors };
 			} catch (error) {
 				return { page, type, result: null, errors: [`请求失败 ${(error as Error).message}`] };
 			}
