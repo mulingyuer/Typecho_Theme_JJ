@@ -100,6 +100,11 @@
 	var SEMVER_REG =
 		/^[vV]?((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-((?:0|[1-9]\d*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?)$/;
 
+	/** 主题配置导出 / 导入 */
+	var CONFIG_FORMAT = "jj-theme-config";
+	var CONFIG_SCHEMA_VERSION = 1;
+	var MAX_IMPORT_FILE_SIZE = 2 * 1024 * 1024;
+
 	/**
 	 * 输出可检索的警告（不抛出异常，不影响配置页）
 	 * @param {string} message
@@ -505,6 +510,420 @@
 	}
 
 	/**
+	 * 判断是否为普通对象（排除 null、数组等）
+	 * @param {*} value
+	 * @returns {boolean}
+	 */
+	function isPlainObject(value) {
+		return Object.prototype.toString.call(value) === "[object Object]";
+	}
+
+	/**
+	 * @param {Object} object
+	 * @param {string} key
+	 * @returns {boolean}
+	 */
+	function hasOwn(object, key) {
+		return Object.prototype.hasOwnProperty.call(object, key);
+	}
+
+	/**
+	 * 序列化单个 .typecho-option 字段（不使用 FormData，避免遗漏未勾选的 Checkbox）
+	 * @param {Element} option
+	 * @returns {string|string[]}
+	 */
+	function serializeOption(option) {
+		var controls = option.querySelectorAll("input[name], textarea[name], select[name]");
+		var checkbox = option.querySelectorAll('input[type="checkbox"][name]');
+		var radio = option.querySelectorAll('input[type="radio"][name]');
+		var multiple = option.querySelector("select[multiple]");
+		var i;
+
+		if (checkbox.length) {
+			var checked = [];
+			for (i = 0; i < checkbox.length; i++) {
+				if (checkbox[i].checked) {
+					checked.push(checkbox[i].value);
+				}
+			}
+			return checked;
+		}
+
+		if (radio.length) {
+			var radioChecked = option.querySelector('input[type="radio"]:checked');
+			return radioChecked ? radioChecked.value : "";
+		}
+
+		if (multiple) {
+			var selected = [];
+			for (i = 0; i < multiple.options.length; i++) {
+				if (multiple.options[i].selected) {
+					selected.push(multiple.options[i].value);
+				}
+			}
+			return selected;
+		}
+
+		var control = controls[0];
+		return control ? String(control.value || "") : "";
+	}
+
+	/**
+	 * 收集当前表单全部已注册字段的值
+	 * @param {Map<string, Element>} fieldMap
+	 * @returns {Object}
+	 */
+	function collectThemeConfig(fieldMap) {
+		var config = {};
+		fieldMap.forEach(function (option, name) {
+			config[name] = serializeOption(option);
+		});
+		return config;
+	}
+
+	/**
+	 * 校验并归一化导入数据，返回字段映射对象
+	 * @param {*} payload
+	 * @returns {Object}
+	 */
+	function normalizeImportPayload(payload) {
+		if (!isPlainObject(payload)) {
+			throw new Error("配置文件根节点必须是对象");
+		}
+		if (!hasOwn(payload, "format")) {
+			// 兼容旧版字段映射文件
+			return payload;
+		}
+		if (payload.format !== CONFIG_FORMAT) {
+			throw new Error("这不是 JJ 主题配置文件");
+		}
+		if (hasOwn(payload, "schemaVersion") && payload.schemaVersion !== CONFIG_SCHEMA_VERSION) {
+			throw new Error("不支持的配置格式版本");
+		}
+		if (!isPlainObject(payload.config)) {
+			throw new Error("配置文件缺少有效的 config 对象");
+		}
+		return payload.config;
+	}
+
+	/**
+	 * 回填后触发 input / change，联动页面已有交互逻辑
+	 * @param {ArrayLike<Element>} controls
+	 */
+	function dispatchControlEvents(controls) {
+		for (var i = 0; i < controls.length; i++) {
+			var control = controls[i];
+			if (
+				!control ||
+				typeof control.dispatchEvent !== "function" ||
+				typeof window.Event !== "function"
+			) {
+				continue;
+			}
+			try {
+				control.dispatchEvent(new window.Event("input", { bubbles: true }));
+				control.dispatchEvent(new window.Event("change", { bubbles: true }));
+			} catch (error) {
+				/* 旧浏览器不支持 Event 构造器时忽略 */
+			}
+		}
+	}
+
+	/**
+	 * 校验并回填单个字段；dryRun 为 true 时只校验不修改控件
+	 * 无效值返回 false 且不修改现有值
+	 * @param {Element} option
+	 * @param {*} value
+	 * @param {boolean} [dryRun]
+	 * @returns {boolean}
+	 */
+	function applyOptionValue(option, value, dryRun) {
+		var checkbox = option.querySelectorAll('input[type="checkbox"][name]');
+		var radio = option.querySelectorAll('input[type="radio"][name]');
+		var multiple = option.querySelector("select[multiple]");
+		var i;
+
+		if (checkbox.length) {
+			if (!Array.isArray(value)) {
+				return false;
+			}
+			var allowed = [];
+			for (i = 0; i < checkbox.length; i++) {
+				allowed.push(checkbox[i].value);
+			}
+			var selected = [];
+			for (i = 0; i < value.length; i++) {
+				if (
+					typeof value[i] === "string" &&
+					allowed.indexOf(value[i]) >= 0 &&
+					selected.indexOf(value[i]) < 0
+				) {
+					selected.push(value[i]);
+				}
+			}
+			if (dryRun) {
+				return true;
+			}
+			for (i = 0; i < checkbox.length; i++) {
+				checkbox[i].checked = selected.indexOf(checkbox[i].value) >= 0;
+			}
+			dispatchControlEvents(checkbox);
+			return true;
+		}
+
+		if (radio.length) {
+			if (typeof value !== "string") {
+				return false;
+			}
+			var matched = false;
+			for (i = 0; i < radio.length; i++) {
+				if (radio[i].value === value) {
+					matched = true;
+					break;
+				}
+			}
+			if (!matched) {
+				return false;
+			}
+			if (dryRun) {
+				return true;
+			}
+			for (i = 0; i < radio.length; i++) {
+				radio[i].checked = radio[i].value === value;
+			}
+			dispatchControlEvents(radio);
+			return true;
+		}
+
+		if (multiple) {
+			if (!Array.isArray(value)) {
+				return false;
+			}
+			if (dryRun) {
+				return true;
+			}
+			for (i = 0; i < multiple.options.length; i++) {
+				multiple.options[i].selected = value.indexOf(multiple.options[i].value) >= 0;
+			}
+			dispatchControlEvents([multiple]);
+			return true;
+		}
+
+		var control = option.querySelector("input[name], textarea[name], select[name]");
+		if (!control || (typeof value !== "string" && typeof value !== "number")) {
+			return false;
+		}
+		var nextValue = String(value);
+		if (control.tagName === "SELECT") {
+			var optionMatched = false;
+			for (i = 0; i < control.options.length; i++) {
+				if (control.options[i].value === nextValue) {
+					optionMatched = true;
+					break;
+				}
+			}
+			if (!optionMatched) {
+				return false;
+			}
+		}
+		if (dryRun) {
+			return true;
+		}
+		control.value = nextValue;
+		dispatchControlEvents([control]);
+		return true;
+	}
+
+	/**
+	 * 生成导出文件名时间戳
+	 * @param {Date} date
+	 * @returns {string}
+	 */
+	function formatFileTimestamp(date) {
+		function pad(value) {
+			return value < 10 ? "0" + value : String(value);
+		}
+		return (
+			date.getFullYear() +
+			pad(date.getMonth() + 1) +
+			pad(date.getDate()) +
+			"-" +
+			pad(date.getHours()) +
+			pad(date.getMinutes()) +
+			pad(date.getSeconds())
+		);
+	}
+
+	/**
+	 * 创建并挂载导出 / 导入操作区；不支持所需 API 时保持原生表单
+	 * @param {HTMLFormElement} form
+	 * @param {HTMLElement} actions
+	 * @param {HTMLElement} submitOption
+	 * @param {Map<string, Element>} fieldMap
+	 */
+	function setupConfigTransfer(form, actions, submitOption, fieldMap) {
+		var urlApi = window.URL || window.webkitURL;
+		var supportsTransfer =
+			typeof window.Blob === "function" &&
+			typeof window.FileReader === "function" &&
+			!!urlApi &&
+			typeof urlApi.createObjectURL === "function" &&
+			typeof urlApi.revokeObjectURL === "function";
+		if (!supportsTransfer) {
+			return;
+		}
+
+		var transfer = document.createElement("div");
+		transfer.className = "jj-theme-config-transfer";
+
+		var exportButton = document.createElement("button");
+		exportButton.type = "button";
+		exportButton.className = "btn";
+		exportButton.textContent = "导出配置";
+
+		var importButton = document.createElement("button");
+		importButton.type = "button";
+		importButton.className = "btn";
+		importButton.textContent = "导入配置";
+
+		var fileInput = document.createElement("input");
+		fileInput.type = "file";
+		fileInput.accept = ".json,application/json";
+		fileInput.hidden = true;
+
+		var status = document.createElement("p");
+		status.className = "jj-theme-config-transfer-status";
+		status.setAttribute("role", "status");
+		status.setAttribute("aria-live", "polite");
+		status.hidden = true;
+
+		function setStatus(state, message) {
+			status.setAttribute("data-state", state);
+			status.textContent = message;
+			status.hidden = false;
+		}
+
+		exportButton.addEventListener("click", function () {
+			try {
+				var exportedAt = new Date();
+				var payload = {
+					format: CONFIG_FORMAT,
+					schemaVersion: CONFIG_SCHEMA_VERSION,
+					themeVersion: form.getAttribute("data-jj-theme-version") || "",
+					exportedAt: exportedAt.toISOString(),
+					config: collectThemeConfig(fieldMap)
+				};
+				var blob = new window.Blob([JSON.stringify(payload, null, 2)], {
+					type: "application/json;charset=utf-8"
+				});
+				var url = urlApi.createObjectURL(blob);
+				var link = document.createElement("a");
+				link.href = url;
+				link.download = "jj-theme-config-" + formatFileTimestamp(exportedAt) + ".json";
+				link.style.display = "none";
+				document.body.appendChild(link);
+				link.click();
+				document.body.removeChild(link);
+				window.setTimeout(function () {
+					urlApi.revokeObjectURL(url);
+				}, 0);
+				setStatus("success", "已导出当前配置，请妥善保存导出的 JSON 文件。");
+			} catch (error) {
+				warn("导出主题配置失败", error);
+				setStatus("error", "导出配置失败，请重试。");
+			}
+		});
+
+		importButton.addEventListener("click", function () {
+			fileInput.click();
+		});
+
+		function importConfigFile(file) {
+			if (file.size > MAX_IMPORT_FILE_SIZE) {
+				setStatus("error", "文件过大，导入文件不能超过 2 MB。");
+				return;
+			}
+			var reader = new window.FileReader();
+			reader.onerror = function () {
+				setStatus("error", "读取文件失败，请确认文件可读后重试。");
+			};
+			reader.onload = function () {
+				var payload;
+				try {
+					payload = JSON.parse(String(reader.result || ""));
+				} catch (parseError) {
+					setStatus("error", "导入失败：JSON 解析失败，请检查文件内容。");
+					return;
+				}
+				try {
+					var config = normalizeImportPayload(payload);
+					var pending = [];
+					var skipped = 0;
+					var unknown = 0;
+
+					Object.keys(config).forEach(function (key) {
+						if (!fieldMap.has(key)) {
+							unknown++;
+						}
+					});
+
+					fieldMap.forEach(function (option, name) {
+						if (!hasOwn(config, name)) {
+							return;
+						}
+						var value = config[name];
+						if (!applyOptionValue(option, value, true)) {
+							skipped++;
+							return;
+						}
+						pending.push({ option: option, value: value });
+					});
+
+					// 整份数据校验完成后再统一回填
+					pending.forEach(function (item) {
+						applyOptionValue(item.option, item.value, false);
+					});
+
+					var message = "已导入 " + pending.length + " 项";
+					if (unknown > 0) {
+						message += "，忽略 " + unknown + " 个未知字段";
+					}
+					if (skipped > 0) {
+						message += "，跳过 " + skipped + " 个无效字段";
+					}
+					message += "，请检查后点击“保存设置”。";
+
+					if (skipped > 0 || unknown > 0 || pending.length === 0) {
+						setStatus("warning", message);
+					} else {
+						setStatus("success", message);
+					}
+				} catch (error) {
+					var reason =
+						error && typeof error.message === "string" ? error.message : "配置文件解析失败";
+					setStatus("error", "导入失败：" + reason);
+				}
+			};
+			reader.readAsText(file, "utf-8");
+		}
+
+		fileInput.addEventListener("change", function () {
+			var file = fileInput.files && fileInput.files[0];
+			fileInput.value = "";
+			if (!file) {
+				return;
+			}
+			importConfigFile(file);
+		});
+
+		transfer.appendChild(exportButton);
+		transfer.appendChild(importButton);
+		transfer.appendChild(fileInput);
+		transfer.appendChild(status);
+		actions.insertBefore(transfer, submitOption);
+	}
+
+	/**
 	 * 初始化
 	 */
 	function init() {
@@ -633,6 +1052,7 @@
 		var actions = document.createElement("div");
 		actions.className = "jj-theme-config-actions";
 		actions.appendChild(submitOption);
+		setupConfigTransfer(form, actions, submitOption, fieldMap);
 		main.appendChild(actions);
 
 		shell.appendChild(nav);
