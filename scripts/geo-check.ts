@@ -314,6 +314,111 @@ async function checkLlmsBoundaryLinks(result: FetchResult): Promise<string[]> {
 	return errors;
 }
 
+interface DocumentSections {
+	htmlCount: number;
+	headCount: number;
+	bodyCount: number;
+	headClose: number;
+	bodyOpen: number;
+	head: string;
+	body: string;
+}
+
+function getDocumentSections(html: string): DocumentSections {
+	const lower = html.toLowerCase();
+	const headOpen = lower.indexOf("<head");
+	const headClose = lower.indexOf("</head>");
+	const bodyOpen = lower.indexOf("<body");
+	const bodyClose = lower.indexOf("</body>");
+	const headTagEnd = headOpen >= 0 ? lower.indexOf(">", headOpen) : -1;
+	return {
+		htmlCount: (html.match(/<html\b/gi) ?? []).length,
+		headCount: (html.match(/<head\b/gi) ?? []).length,
+		bodyCount: (html.match(/<body\b/gi) ?? []).length,
+		headClose,
+		bodyOpen,
+		head: headTagEnd >= 0 && headClose > headTagEnd ? html.slice(headTagEnd + 1, headClose) : "",
+		body: bodyOpen >= 0 && bodyClose > bodyOpen ? html.slice(bodyOpen, bodyClose + "</body>".length) : ""
+	};
+}
+
+function validateDocumentStructure(html: string): string[] {
+	const errors: string[] = [];
+	const sections = getDocumentSections(html);
+	if (sections.htmlCount !== 1 || sections.headCount !== 1 || sections.bodyCount !== 1) {
+		errors.push(`文档结构异常: html=${sections.htmlCount}, head=${sections.headCount}, body=${sections.bodyCount}`);
+		return errors;
+	}
+	if (sections.head === "" || sections.body === "") {
+		errors.push("缺少完整的 head/body 闭合标签");
+		return errors;
+	}
+	if (sections.headClose > sections.bodyOpen) {
+		errors.push("</head> 位于 <body> 之后");
+		return errors;
+	}
+
+	const { head, body } = sections;
+
+	// head 必需标签
+	if (!/<title\b/i.test(head)) {
+		errors.push("<head> 缺少 title");
+	}
+	if (!/<link\b[^>]*rel=["']canonical["']/i.test(head)) {
+		errors.push("<head> 缺少 canonical link");
+	}
+	if (!/<meta\b[^>]*name=["']robots["']/i.test(head)) {
+		errors.push("<head> 缺少 robots meta");
+	}
+	if (!/<link\b[^>]*rel=["']icon["']/i.test(head)) {
+		errors.push("<head> 缺少 favicon link");
+	}
+	if (!/<link\b[^>]*rel=["']stylesheet["']/i.test(head)) {
+		errors.push("<head> 缺少 CSS link");
+	}
+	if (!/<link\b[^>]*rel=["']modulepreload["']/i.test(head)) {
+		errors.push("<head> 缺少 modulepreload link");
+	}
+	if (!/<script\b/i.test(head)) {
+		errors.push("<head> 缺少主题 head 脚本");
+	}
+	if (/<script\b[^>]*globalError\.js/i.test(body)) {
+		errors.push("主题 head 脚本 globalError.js 位于 <body>");
+	}
+
+	// head 内不得有裸文本（例如 Typecho 输出型 API 泄漏的关键词）
+	const headText = head
+		.replace(/<!--[\s\S]*?-->/g, "")
+		.replace(/<(script|style|title|noscript)\b[\s\S]*?<\/\1>/gi, "")
+		.replace(/<[^>]+>/g, "")
+		.trim();
+	if (headText !== "") {
+		errors.push(`<head> 内存在裸文本: ${headText.slice(0, 80)}`);
+	}
+
+	// keywords meta 必须完整且非空
+	const keywords = getMetaContent(head, "keywords");
+	if (keywords !== null && keywords.trim() === "") {
+		errors.push("meta keywords 内容为空");
+	}
+	if (/typecho,php,blog/i.test(html) && (keywords === null || keywords.trim() === "")) {
+		errors.push("站点关键词未包含在 head 的 meta keywords 中");
+	}
+
+	// body 内不得出现应由 head 持有的标签（JSON-LD script 允许）
+	if (/<title\b/i.test(body)) {
+		errors.push("<body> 内出现 title 标签");
+	}
+	if (/<meta\b/i.test(body)) {
+		errors.push("<body> 内出现 meta 标签");
+	}
+	if (/<link\b/i.test(body)) {
+		errors.push("<body> 内出现 link 标签");
+	}
+
+	return errors;
+}
+
 function validatePage(page: PageExpectation, result: FetchResult): string[] {
 	const errors: string[] = [];
 	const type = page.type ?? "home";
@@ -356,6 +461,7 @@ function validatePage(page: PageExpectation, result: FetchResult): string[] {
 	}
 
 	const html = result.body;
+	errors.push(...validateDocumentStructure(html));
 	const canonicalUrls = getCanonicalUrls(html);
 	if (canonicalUrls.length > 1) {
 		errors.push(`canonical 数量超过 1: ${canonicalUrls.length}`);

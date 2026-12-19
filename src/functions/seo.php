@@ -553,7 +553,7 @@ function blogKeywords($that)
             array_column($tags, 'name')
         );
     } elseif (isOtherPage($that)) {
-        $keywords = explode(',', (string) $options->keywords());
+        $keywords = explode(',', trim((string) $options->keywords));
     }
 
     $keywords = array_filter(array_map('trim', $keywords), function ($keyword) {

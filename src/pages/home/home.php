@@ -29,7 +29,6 @@
   </head>
 
   <body>
-    <h1 class="sr-only"><?php echo headEscape(blogTitle($this)); ?></h1>
     <?php $this->need('/modules/header/header.php'); ?>
     <?php $this->need('/modules/nav/nav.php'); ?>
     <main class="main" role="main">
