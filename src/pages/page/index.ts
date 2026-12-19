@@ -5,7 +5,8 @@
  * @LastEditors: mulingyuer
  * @Description: about
  * @FilePath: /Typecho_Theme_JJ/src/pages/page/index.ts
- * 鎬庝箞鍙兘浼氭湁bug锛侊紒锛? */
+ * 怎么可能会有bug！！！
+ */
 import "@/main";
 import "./style.scss";
 import "@/modules/article-content";

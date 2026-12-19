@@ -49,6 +49,12 @@
 	margin: 0;
 	list-style: none;
 }
+.directory-tree-list-warning {
+	padding: 8px 20px;
+	font-size: 12px;
+	line-height: 1.6;
+	color: var(--jj-directory-tree-item2, #999);
+}
 .directory-tree-list-item {
 	font-size: 14px;
 	line-height: 22px;

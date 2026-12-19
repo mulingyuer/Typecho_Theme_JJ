@@ -12,7 +12,7 @@ import "@/modules/nav";
 import "@/modules/home/article-nav";
 import { initArticleList } from "@/modules/article-list";
 import "@/modules/home/recent-comments";
-import "@/modules/home/recommended-article";
+import "@/modules/recommended-article";
 import "@/modules/home/theme-tool";
 import "@/modules/footer";
 

@@ -17,7 +17,7 @@
 ?>
 <?php if (! isAjax()): ?>
   <!DOCTYPE html>
-  <html lang="zh-CN">
+  <html lang="<?php echo headEscape(seoLanguage()); ?>">
   <?php $this->need('/modules/notes/notes.php'); ?>
 
   <head>
@@ -43,7 +43,7 @@
           </div>
           <div class="main-right">
             <?php $this->need('/modules/home/recent-comments/recent-comments.php'); ?>
-            <?php $this->need('/modules/home/recommended-article/recommended-article.php'); ?>
+            <?php $this->need('/modules/recommended-article/recommended-article.php'); ?>
             <?php $this->need('/modules/home/theme-tool/theme-tool.php'); ?>
             <?php $this->need('/modules/footer/footer.php'); ?>
           </div>
@@ -54,6 +54,7 @@
     <?php //body标签底部插入代码 
     ?>
     <?php $this->options->bodyInsertCode(); ?>
+    <?php renderSeoJsonLd($this); ?>
     <?php //typecho 插件挂接点 
     ?>
     <?php $this->footer(); ?>

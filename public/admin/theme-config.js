@@ -16,8 +16,6 @@
 				"stickyCidTag",
 				"homeRecommendedArticleCidList",
 				"homeRecommendedArticleTag",
-				"articleRecommendedArticleCid",
-				"articleRecommendedArticleTag",
 				"defaultMarkdownTheme"
 			]
 		},
@@ -47,22 +45,40 @@
 			fields: [
 				"siteSubtitle",
 				"seoShareImage",
-				"seoOrgName",
-				"seoOrgType",
-				"seoOrgLogo",
-				"seoJsonLd",
+				"seoShareImageWidth",
+				"seoShareImageHeight",
+				"robots",
+				"seoNoindexPages",
 				"seoVerifyBaidu",
 				"seoVerifyGoogle",
 				"seoVerifyBing",
-				"robots",
-				"seoNoindexPages",
 				"seoSitemapUrl"
+			]
+		},
+		{
+			id: "geo",
+			title: "GEO 设置",
+			fields: [
+				"seoJsonLd",
+				"seoOrgName",
+				"seoOrgType",
+				"seoOrgLogo",
+				"seoOrgLogoWidth",
+				"seoOrgLogoHeight",
+				"seoOrgSameAs",
+				"seoAuthorName",
+				"seoAuthorUrl",
+				"seoAuthorAvatar",
+				"seoAuthorBio",
+				"seoAuthorSameAs",
+				"seoLlms",
+				"seoFileRefreshInterval"
 			]
 		},
 		{
 			id: "site-info",
 			title: "站点信息",
-			fields: ["filing", "address", "customCopyright"]
+			fields: ["filing", "address", "customCopyright", "seoLanguage"]
 		},
 		{
 			id: "custom-code",
@@ -74,6 +90,332 @@
 	var OTHER_GROUP = { id: "other", title: "其他设置", fields: [] };
 	var STORAGE_KEY = "jj-theme-config-group";
 	var HASH_PREFIX = "#jj-theme-config-";
+
+	/** 主题更新检查：GitHub 最新稳定 Release（仅管理员后台请求） */
+	var RELEASE_API_URL = "https://api.github.com/repos/mulingyuer/Typecho_Theme_JJ/releases/latest";
+	var RELEASE_URL_PREFIX = "https://github.com/mulingyuer/Typecho_Theme_JJ/releases/";
+	var UPDATE_CACHE_KEY = "jj-theme-update:v1";
+	var UPDATE_CACHE_TTL = 6 * 60 * 60 * 1000;
+	var UPDATE_FETCH_TIMEOUT = 6000;
+	var SEMVER_REG =
+		/^[vV]?((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-((?:0|[1-9]\d*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?)$/;
+
+	/** 主题配置导出 / 导入 */
+	var CONFIG_FORMAT = "jj-theme-config";
+	var CONFIG_SCHEMA_VERSION = 1;
+	var MAX_IMPORT_FILE_SIZE = 2 * 1024 * 1024;
+
+	/**
+	 * 输出可检索的警告（不抛出异常，不影响配置页）
+	 * @param {string} message
+	 * @param {*} [detail]
+	 */
+	function warn(message, detail) {
+		if (window.console && typeof window.console.warn === "function") {
+			if (typeof detail === "undefined") {
+				window.console.warn("[theme-update] " + message);
+			} else {
+				window.console.warn("[theme-update] " + message, detail);
+			}
+		}
+	}
+
+	/**
+	 * 解析 SemVer（允许一个可选 v 前缀，忽略构建元数据）
+	 * @param {*} value
+	 * @returns {{ core: number[], prerelease: string[] } | null}
+	 */
+	function parseVersion(value) {
+		if (typeof value !== "string") {
+			return null;
+		}
+		var match = SEMVER_REG.exec(value.trim());
+		if (!match) {
+			return null;
+		}
+		return {
+			core: match[1].split(".").map(function (part) {
+				return parseInt(part, 10);
+			}),
+			prerelease: match[2] ? match[2].split(".") : []
+		};
+	}
+
+	/**
+	 * 比较预发布标识符序列（SemVer 2.0.0 规则）
+	 * @param {string[]} left
+	 * @param {string[]} right
+	 * @returns {number}
+	 */
+	function comparePrerelease(left, right) {
+		// 无预发布后缀的正式版高于带预发布后缀的版本
+		if (left.length === 0 && right.length === 0) {
+			return 0;
+		}
+		if (left.length === 0) {
+			return 1;
+		}
+		if (right.length === 0) {
+			return -1;
+		}
+		var length = Math.min(left.length, right.length);
+		for (var i = 0; i < length; i++) {
+			var a = left[i];
+			var b = right[i];
+			if (a === b) {
+				continue;
+			}
+			var aNumeric = /^\d+$/.test(a);
+			var bNumeric = /^\d+$/.test(b);
+			if (aNumeric && bNumeric) {
+				return parseInt(a, 10) > parseInt(b, 10) ? 1 : -1;
+			}
+			// 数字标识符低于非数字标识符
+			if (aNumeric !== bNumeric) {
+				return aNumeric ? -1 : 1;
+			}
+			return a > b ? 1 : -1;
+		}
+		// 前缀相同时，较短的标识符序列更低
+		if (left.length === right.length) {
+			return 0;
+		}
+		return left.length > right.length ? 1 : -1;
+	}
+
+	/**
+	 * 比较两个 SemVer；任一非法返回 null
+	 * @param {*} leftValue
+	 * @param {*} rightValue
+	 * @returns {number | null}
+	 */
+	function compareVersions(leftValue, rightValue) {
+		var left = parseVersion(leftValue);
+		var right = parseVersion(rightValue);
+		if (!left || !right) {
+			return null;
+		}
+		for (var i = 0; i < 3; i++) {
+			if (left.core[i] !== right.core[i]) {
+				return left.core[i] > right.core[i] ? 1 : -1;
+			}
+		}
+		return comparePrerelease(left.prerelease, right.prerelease);
+	}
+
+	/**
+	 * 只信任本仓库 Releases 下的 https 地址
+	 * @param {*} url
+	 * @returns {boolean}
+	 */
+	function isAllowedReleaseUrl(url) {
+		return typeof url === "string" && url.indexOf(RELEASE_URL_PREFIX) === 0;
+	}
+
+	/**
+	 * 读取并校验更新缓存；无效或过期返回 null
+	 * @param {string} currentVersion
+	 * @returns {{ latestVersion: string, releaseUrl: string } | null}
+	 */
+	function readUpdateCache(currentVersion) {
+		var raw;
+		try {
+			raw = window.localStorage.getItem(UPDATE_CACHE_KEY);
+		} catch (error) {
+			return null;
+		}
+		if (!raw) {
+			return null;
+		}
+		var data;
+		try {
+			data = JSON.parse(raw);
+		} catch (error) {
+			return null;
+		}
+		if (!data || typeof data !== "object") {
+			return null;
+		}
+		var now = Date.now();
+		if (
+			typeof data.checkedAt !== "number" ||
+			!isFinite(data.checkedAt) ||
+			data.checkedAt > now + 60000 ||
+			now - data.checkedAt > UPDATE_CACHE_TTL
+		) {
+			return null;
+		}
+		// 缓存绑定当前安装版本，升级后立即失效
+		if (data.currentVersion !== currentVersion) {
+			return null;
+		}
+		if (typeof data.latestVersion !== "string" || !parseVersion(data.latestVersion)) {
+			return null;
+		}
+		if (!isAllowedReleaseUrl(data.releaseUrl)) {
+			return null;
+		}
+		return { latestVersion: data.latestVersion, releaseUrl: data.releaseUrl };
+	}
+
+	/**
+	 * 写入更新缓存（存储不可用时静默忽略）
+	 * @param {string} currentVersion
+	 * @param {{ latestVersion: string, releaseUrl: string }} release
+	 */
+	function writeUpdateCache(currentVersion, release) {
+		try {
+			window.localStorage.setItem(
+				UPDATE_CACHE_KEY,
+				JSON.stringify({
+					checkedAt: Date.now(),
+					currentVersion: currentVersion,
+					latestVersion: release.latestVersion,
+					releaseUrl: release.releaseUrl
+				})
+			);
+		} catch (error) {
+			/* 隐私模式或容量不足时忽略 */
+		}
+	}
+
+	/**
+	 * 请求 GitHub 最新稳定 Release（带超时与字段校验）
+	 * @returns {Promise<{ latestVersion: string, releaseUrl: string }>}
+	 */
+	function fetchLatestRelease() {
+		var controller = typeof window.AbortController === "function" ? new window.AbortController() : null;
+		var timer = null;
+		var options = {
+			method: "GET",
+			headers: { Accept: "application/vnd.github+json" },
+			credentials: "omit"
+		};
+		if (controller) {
+			options.signal = controller.signal;
+			timer = window.setTimeout(function () {
+				controller.abort();
+			}, UPDATE_FETCH_TIMEOUT);
+		}
+		return window
+			.fetch(RELEASE_API_URL, options)
+			.then(function (response) {
+				if (!response.ok) {
+					throw new Error("HTTP " + response.status);
+				}
+				return response.json();
+			})
+			.then(function (data) {
+				if (!data || typeof data !== "object") {
+					throw new Error("响应格式非法");
+				}
+				// 只接受正式发布（偏好设置为 latest，仍显式拒绝 draft / prerelease）
+				if (data.draft === true || data.prerelease === true) {
+					throw new Error("最新 Release 为预发布或草稿");
+				}
+				if (typeof data.tag_name !== "string" || !parseVersion(data.tag_name)) {
+					throw new Error("版本标签非法：" + String(data.tag_name));
+				}
+				if (!isAllowedReleaseUrl(data.html_url)) {
+					throw new Error("Release 地址不在白名单内");
+				}
+				return {
+					latestVersion: data.tag_name.trim().replace(/^[vV]/, ""),
+					releaseUrl: data.html_url
+				};
+			})
+			.then(
+				function (release) {
+					if (timer !== null) {
+						window.clearTimeout(timer);
+					}
+					return release;
+				},
+				function (error) {
+					if (timer !== null) {
+						window.clearTimeout(timer);
+					}
+					throw error;
+				}
+			);
+	}
+
+	/**
+	 * 渲染更新提示卡片（只使用 textContent，禁止插入远端 HTML）
+	 * @param {HTMLFormElement} form
+	 * @param {HTMLDivElement} shell
+	 * @param {string} currentVersion
+	 * @param {string} latestVersion
+	 * @param {string} releaseUrl
+	 */
+	function renderUpdateNotice(form, shell, currentVersion, latestVersion, releaseUrl) {
+		if (form.querySelector(".jj-theme-update")) {
+			return;
+		}
+		var notice = document.createElement("aside");
+		notice.className = "jj-theme-update";
+		notice.setAttribute("role", "status");
+		notice.setAttribute("aria-live", "polite");
+
+		var content = document.createElement("div");
+		content.className = "jj-theme-update-content";
+
+		var title = document.createElement("strong");
+		title.className = "jj-theme-update-title";
+		title.textContent = "发现新版本 v" + latestVersion;
+
+		var description = document.createElement("p");
+		description.className = "jj-theme-update-description";
+		description.textContent = "当前版本 v" + currentVersion + "，最新版本 v" + latestVersion;
+
+		content.appendChild(title);
+		content.appendChild(description);
+		notice.appendChild(content);
+
+		if (isAllowedReleaseUrl(releaseUrl)) {
+			var link = document.createElement("a");
+			link.className = "jj-theme-update-link";
+			link.href = releaseUrl;
+			link.target = "_blank";
+			link.rel = "noopener noreferrer";
+			link.textContent = "查看更新";
+			notice.appendChild(link);
+		}
+
+		form.insertBefore(notice, shell);
+	}
+
+	/**
+	 * 检查主题更新：先缓存后网络，失败只告警不阻塞配置页
+	 * @param {HTMLFormElement} form
+	 * @param {HTMLDivElement} shell
+	 */
+	function checkThemeUpdate(form, shell) {
+		var currentVersion = form.getAttribute("data-jj-theme-version");
+		if (!currentVersion || !parseVersion(currentVersion) || !window.fetch) {
+			warn("主题版本无效或不支持 fetch，跳过更新检查");
+			return;
+		}
+
+		var cached = readUpdateCache(currentVersion);
+		if (cached) {
+			if (compareVersions(cached.latestVersion, currentVersion) === 1) {
+				renderUpdateNotice(form, shell, currentVersion, cached.latestVersion, cached.releaseUrl);
+			}
+			return;
+		}
+
+		fetchLatestRelease()
+			.then(function (release) {
+				writeUpdateCache(currentVersion, release);
+				if (compareVersions(release.latestVersion, currentVersion) === 1) {
+					renderUpdateNotice(form, shell, currentVersion, release.latestVersion, release.releaseUrl);
+				}
+			})
+			.catch(function (error) {
+				warn("检查主题更新失败", error);
+			});
+	}
 
 	/**
 	 * 读取节点内第一个带 name 的控件名。
@@ -165,6 +507,420 @@
 		} catch (error) {
 			/* 旧浏览器忽略 */
 		}
+	}
+
+	/**
+	 * 判断是否为普通对象（排除 null、数组等）
+	 * @param {*} value
+	 * @returns {boolean}
+	 */
+	function isPlainObject(value) {
+		return Object.prototype.toString.call(value) === "[object Object]";
+	}
+
+	/**
+	 * @param {Object} object
+	 * @param {string} key
+	 * @returns {boolean}
+	 */
+	function hasOwn(object, key) {
+		return Object.prototype.hasOwnProperty.call(object, key);
+	}
+
+	/**
+	 * 序列化单个 .typecho-option 字段（不使用 FormData，避免遗漏未勾选的 Checkbox）
+	 * @param {Element} option
+	 * @returns {string|string[]}
+	 */
+	function serializeOption(option) {
+		var controls = option.querySelectorAll("input[name], textarea[name], select[name]");
+		var checkbox = option.querySelectorAll('input[type="checkbox"][name]');
+		var radio = option.querySelectorAll('input[type="radio"][name]');
+		var multiple = option.querySelector("select[multiple]");
+		var i;
+
+		if (checkbox.length) {
+			var checked = [];
+			for (i = 0; i < checkbox.length; i++) {
+				if (checkbox[i].checked) {
+					checked.push(checkbox[i].value);
+				}
+			}
+			return checked;
+		}
+
+		if (radio.length) {
+			var radioChecked = option.querySelector('input[type="radio"]:checked');
+			return radioChecked ? radioChecked.value : "";
+		}
+
+		if (multiple) {
+			var selected = [];
+			for (i = 0; i < multiple.options.length; i++) {
+				if (multiple.options[i].selected) {
+					selected.push(multiple.options[i].value);
+				}
+			}
+			return selected;
+		}
+
+		var control = controls[0];
+		return control ? String(control.value || "") : "";
+	}
+
+	/**
+	 * 收集当前表单全部已注册字段的值
+	 * @param {Map<string, Element>} fieldMap
+	 * @returns {Object}
+	 */
+	function collectThemeConfig(fieldMap) {
+		var config = {};
+		fieldMap.forEach(function (option, name) {
+			config[name] = serializeOption(option);
+		});
+		return config;
+	}
+
+	/**
+	 * 校验并归一化导入数据，返回字段映射对象
+	 * @param {*} payload
+	 * @returns {Object}
+	 */
+	function normalizeImportPayload(payload) {
+		if (!isPlainObject(payload)) {
+			throw new Error("配置文件根节点必须是对象");
+		}
+		if (!hasOwn(payload, "format")) {
+			// 兼容旧版字段映射文件
+			return payload;
+		}
+		if (payload.format !== CONFIG_FORMAT) {
+			throw new Error("这不是 JJ 主题配置文件");
+		}
+		if (hasOwn(payload, "schemaVersion") && payload.schemaVersion !== CONFIG_SCHEMA_VERSION) {
+			throw new Error("不支持的配置格式版本");
+		}
+		if (!isPlainObject(payload.config)) {
+			throw new Error("配置文件缺少有效的 config 对象");
+		}
+		return payload.config;
+	}
+
+	/**
+	 * 回填后触发 input / change，联动页面已有交互逻辑
+	 * @param {ArrayLike<Element>} controls
+	 */
+	function dispatchControlEvents(controls) {
+		for (var i = 0; i < controls.length; i++) {
+			var control = controls[i];
+			if (
+				!control ||
+				typeof control.dispatchEvent !== "function" ||
+				typeof window.Event !== "function"
+			) {
+				continue;
+			}
+			try {
+				control.dispatchEvent(new window.Event("input", { bubbles: true }));
+				control.dispatchEvent(new window.Event("change", { bubbles: true }));
+			} catch (error) {
+				/* 旧浏览器不支持 Event 构造器时忽略 */
+			}
+		}
+	}
+
+	/**
+	 * 校验并回填单个字段；dryRun 为 true 时只校验不修改控件
+	 * 无效值返回 false 且不修改现有值
+	 * @param {Element} option
+	 * @param {*} value
+	 * @param {boolean} [dryRun]
+	 * @returns {boolean}
+	 */
+	function applyOptionValue(option, value, dryRun) {
+		var checkbox = option.querySelectorAll('input[type="checkbox"][name]');
+		var radio = option.querySelectorAll('input[type="radio"][name]');
+		var multiple = option.querySelector("select[multiple]");
+		var i;
+
+		if (checkbox.length) {
+			if (!Array.isArray(value)) {
+				return false;
+			}
+			var allowed = [];
+			for (i = 0; i < checkbox.length; i++) {
+				allowed.push(checkbox[i].value);
+			}
+			var selected = [];
+			for (i = 0; i < value.length; i++) {
+				if (
+					typeof value[i] === "string" &&
+					allowed.indexOf(value[i]) >= 0 &&
+					selected.indexOf(value[i]) < 0
+				) {
+					selected.push(value[i]);
+				}
+			}
+			if (dryRun) {
+				return true;
+			}
+			for (i = 0; i < checkbox.length; i++) {
+				checkbox[i].checked = selected.indexOf(checkbox[i].value) >= 0;
+			}
+			dispatchControlEvents(checkbox);
+			return true;
+		}
+
+		if (radio.length) {
+			if (typeof value !== "string") {
+				return false;
+			}
+			var matched = false;
+			for (i = 0; i < radio.length; i++) {
+				if (radio[i].value === value) {
+					matched = true;
+					break;
+				}
+			}
+			if (!matched) {
+				return false;
+			}
+			if (dryRun) {
+				return true;
+			}
+			for (i = 0; i < radio.length; i++) {
+				radio[i].checked = radio[i].value === value;
+			}
+			dispatchControlEvents(radio);
+			return true;
+		}
+
+		if (multiple) {
+			if (!Array.isArray(value)) {
+				return false;
+			}
+			if (dryRun) {
+				return true;
+			}
+			for (i = 0; i < multiple.options.length; i++) {
+				multiple.options[i].selected = value.indexOf(multiple.options[i].value) >= 0;
+			}
+			dispatchControlEvents([multiple]);
+			return true;
+		}
+
+		var control = option.querySelector("input[name], textarea[name], select[name]");
+		if (!control || (typeof value !== "string" && typeof value !== "number")) {
+			return false;
+		}
+		var nextValue = String(value);
+		if (control.tagName === "SELECT") {
+			var optionMatched = false;
+			for (i = 0; i < control.options.length; i++) {
+				if (control.options[i].value === nextValue) {
+					optionMatched = true;
+					break;
+				}
+			}
+			if (!optionMatched) {
+				return false;
+			}
+		}
+		if (dryRun) {
+			return true;
+		}
+		control.value = nextValue;
+		dispatchControlEvents([control]);
+		return true;
+	}
+
+	/**
+	 * 生成导出文件名时间戳
+	 * @param {Date} date
+	 * @returns {string}
+	 */
+	function formatFileTimestamp(date) {
+		function pad(value) {
+			return value < 10 ? "0" + value : String(value);
+		}
+		return (
+			date.getFullYear() +
+			pad(date.getMonth() + 1) +
+			pad(date.getDate()) +
+			"-" +
+			pad(date.getHours()) +
+			pad(date.getMinutes()) +
+			pad(date.getSeconds())
+		);
+	}
+
+	/**
+	 * 创建并挂载导出 / 导入操作区；不支持所需 API 时保持原生表单
+	 * @param {HTMLFormElement} form
+	 * @param {HTMLElement} actions
+	 * @param {HTMLElement} submitOption
+	 * @param {Map<string, Element>} fieldMap
+	 */
+	function setupConfigTransfer(form, actions, submitOption, fieldMap) {
+		var urlApi = window.URL || window.webkitURL;
+		var supportsTransfer =
+			typeof window.Blob === "function" &&
+			typeof window.FileReader === "function" &&
+			!!urlApi &&
+			typeof urlApi.createObjectURL === "function" &&
+			typeof urlApi.revokeObjectURL === "function";
+		if (!supportsTransfer) {
+			return;
+		}
+
+		var transfer = document.createElement("div");
+		transfer.className = "jj-theme-config-transfer";
+
+		var exportButton = document.createElement("button");
+		exportButton.type = "button";
+		exportButton.className = "btn";
+		exportButton.textContent = "导出配置";
+
+		var importButton = document.createElement("button");
+		importButton.type = "button";
+		importButton.className = "btn";
+		importButton.textContent = "导入配置";
+
+		var fileInput = document.createElement("input");
+		fileInput.type = "file";
+		fileInput.accept = ".json,application/json";
+		fileInput.hidden = true;
+
+		var status = document.createElement("p");
+		status.className = "jj-theme-config-transfer-status";
+		status.setAttribute("role", "status");
+		status.setAttribute("aria-live", "polite");
+		status.hidden = true;
+
+		function setStatus(state, message) {
+			status.setAttribute("data-state", state);
+			status.textContent = message;
+			status.hidden = false;
+		}
+
+		exportButton.addEventListener("click", function () {
+			try {
+				var exportedAt = new Date();
+				var payload = {
+					format: CONFIG_FORMAT,
+					schemaVersion: CONFIG_SCHEMA_VERSION,
+					themeVersion: form.getAttribute("data-jj-theme-version") || "",
+					exportedAt: exportedAt.toISOString(),
+					config: collectThemeConfig(fieldMap)
+				};
+				var blob = new window.Blob([JSON.stringify(payload, null, 2)], {
+					type: "application/json;charset=utf-8"
+				});
+				var url = urlApi.createObjectURL(blob);
+				var link = document.createElement("a");
+				link.href = url;
+				link.download = "jj-theme-config-" + formatFileTimestamp(exportedAt) + ".json";
+				link.style.display = "none";
+				document.body.appendChild(link);
+				link.click();
+				document.body.removeChild(link);
+				window.setTimeout(function () {
+					urlApi.revokeObjectURL(url);
+				}, 0);
+				setStatus("success", "已导出当前配置，请妥善保存导出的 JSON 文件。");
+			} catch (error) {
+				warn("导出主题配置失败", error);
+				setStatus("error", "导出配置失败，请重试。");
+			}
+		});
+
+		importButton.addEventListener("click", function () {
+			fileInput.click();
+		});
+
+		function importConfigFile(file) {
+			if (file.size > MAX_IMPORT_FILE_SIZE) {
+				setStatus("error", "文件过大，导入文件不能超过 2 MB。");
+				return;
+			}
+			var reader = new window.FileReader();
+			reader.onerror = function () {
+				setStatus("error", "读取文件失败，请确认文件可读后重试。");
+			};
+			reader.onload = function () {
+				var payload;
+				try {
+					payload = JSON.parse(String(reader.result || ""));
+				} catch (parseError) {
+					setStatus("error", "导入失败：JSON 解析失败，请检查文件内容。");
+					return;
+				}
+				try {
+					var config = normalizeImportPayload(payload);
+					var pending = [];
+					var skipped = 0;
+					var unknown = 0;
+
+					Object.keys(config).forEach(function (key) {
+						if (!fieldMap.has(key)) {
+							unknown++;
+						}
+					});
+
+					fieldMap.forEach(function (option, name) {
+						if (!hasOwn(config, name)) {
+							return;
+						}
+						var value = config[name];
+						if (!applyOptionValue(option, value, true)) {
+							skipped++;
+							return;
+						}
+						pending.push({ option: option, value: value });
+					});
+
+					// 整份数据校验完成后再统一回填
+					pending.forEach(function (item) {
+						applyOptionValue(item.option, item.value, false);
+					});
+
+					var message = "已导入 " + pending.length + " 项";
+					if (unknown > 0) {
+						message += "，忽略 " + unknown + " 个未知字段";
+					}
+					if (skipped > 0) {
+						message += "，跳过 " + skipped + " 个无效字段";
+					}
+					message += "，请检查后点击“保存设置”。";
+
+					if (skipped > 0 || unknown > 0 || pending.length === 0) {
+						setStatus("warning", message);
+					} else {
+						setStatus("success", message);
+					}
+				} catch (error) {
+					var reason =
+						error && typeof error.message === "string" ? error.message : "配置文件解析失败";
+					setStatus("error", "导入失败：" + reason);
+				}
+			};
+			reader.readAsText(file, "utf-8");
+		}
+
+		fileInput.addEventListener("change", function () {
+			var file = fileInput.files && fileInput.files[0];
+			fileInput.value = "";
+			if (!file) {
+				return;
+			}
+			importConfigFile(file);
+		});
+
+		transfer.appendChild(exportButton);
+		transfer.appendChild(importButton);
+		transfer.appendChild(fileInput);
+		transfer.appendChild(status);
+		actions.insertBefore(transfer, submitOption);
 	}
 
 	/**
@@ -296,6 +1052,7 @@
 		var actions = document.createElement("div");
 		actions.className = "jj-theme-config-actions";
 		actions.appendChild(submitOption);
+		setupConfigTransfer(form, actions, submitOption, fieldMap);
 		main.appendChild(actions);
 
 		shell.appendChild(nav);
@@ -501,6 +1258,9 @@
 
 		// 所有构建步骤成功后才启用增强布局
 		form.classList.add("jj-theme-config-enhanced");
+
+		// 更新提示插入在分类 shell 之前，避免切换分类后不可见
+		checkThemeUpdate(form, shell);
 	}
 
 	if (document.readyState === "loading") {

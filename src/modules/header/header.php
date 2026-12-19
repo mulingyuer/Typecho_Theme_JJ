@@ -3,8 +3,8 @@
     <div class="header-content">
       <div class="header-left">
         <a class="header-logo" href="<?php $this->options->siteUrl();?>" target="_self">
-          <img class="header-logo-pc" src="<?php $this->options->themeUrl('/images/header/pc-logo.png');?>" alt="<?php $this->options->siteUrl();?>">
-          <img class="header-logo-mobile" src="<?php $this->options->themeUrl('/images/header/mobile-logo.png');?>" alt="<?php $this->options->siteUrl();?>">
+          <img class="header-logo-pc" src="<?php $this->options->themeUrl('/images/header/pc-logo.png');?>" alt="<?php echo headEscape($this->options->title);?>">
+          <img class="header-logo-mobile" src="<?php $this->options->themeUrl('/images/header/mobile-logo.png');?>" alt="<?php echo headEscape($this->options->title);?>">
         </a>
         <nav class="header-nav">
           <div class="header-nav-mobile-menu-wrap">
@@ -52,7 +52,7 @@
           <?php if ($this->user->hasLogin()): ?>
           <a class="header-article-btn" href="<?php echo getAdminUrl('write-post'); ?>" target="_self" title="写文章">写文章</a>
           <?php else: ?>
-          <a class="header-article-btn login" href="javascript:;" target="_self" title="写文章">写文章</a>
+          <a class="header-article-btn login" href="<?php echo headEscape(getAdminUrl('login')); ?>" target="_self" title="写文章">写文章</a>
           <?php endif;?>
         </div>
         <?php if ($this->user->hasLogin()): ?>

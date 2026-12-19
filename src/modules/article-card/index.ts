@@ -21,15 +21,15 @@ export class ArticleCard {
 	/** 图片懒加载实例 */
 	private thumbLazy = ThumbLazy.getInstance();
 	/** 黑名单className */
-	private blackClassList = ["article-card-tag", "comments", "article-card-category"];
+	private blackClassList = ["article-card-tag", "comments", "article-card-category", "article-card-title-link"];
 	/** 主题配置 */
 	private themeConfig = getThemeConfig();
 
 	constructor() {
 		if (this.articleWrap) {
 			this.articleWrap.addEventListener("click", this.wrapEvent.bind(this));
-			//首屏图片懒加载
-			this.lazyLoadThumbs(this.articleWrap);
+			//首屏图片加载失败兜底（真实 src 由 PHP 直出，原生懒加载）
+			this.bindImageFallback(this.articleWrap);
 		}
 	}
 
@@ -37,6 +37,21 @@ export class ArticleCard {
 	public lazyLoadThumbs(scope: ParentNode) {
 		const imgs: LazyTarget = Array.from(scope.querySelectorAll("img[data-src]"));
 		if (imgs.length > 0) this.thumbLazy.addLazyLoad(imgs);
+		this.bindImageFallback(scope);
+	}
+
+	/** 缩略图加载失败时回退到错误占位图（只绑定一次） */
+	private bindImageFallback(scope: ParentNode) {
+		const images = Array.from(scope.querySelectorAll<HTMLImageElement>("img[data-error]"));
+		images.forEach((img) => {
+			if (img.dataset.errorBound === "true") return;
+			img.dataset.errorBound = "true";
+			img.addEventListener("error", () => {
+				const errorSrc = img.dataset.error;
+				if (!errorSrc || img.src === errorSrc) return;
+				img.src = errorSrc;
+			});
+		});
 	}
 
 	/** 事件代理 */

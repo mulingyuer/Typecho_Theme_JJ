@@ -2,7 +2,8 @@
 param(
     [ValidateSet('mysql57', 'mysql80', 'pgsql', 'sqlite')]
     [string] $Env,
-    [switch] $Clean
+    [switch] $Clean,
+    [int] $PostCount = 0
 )
 
 $ErrorActionPreference = 'Stop'
@@ -38,6 +39,15 @@ if ($LASTEXITCODE -ne 0 -or $isRunning -ne 'true') {
     throw "Target container '$container' is not running."
 }
 
+if ($PostCount -ne 0) {
+    if ($PostCount -lt 1 -or $PostCount -gt 1000) {
+        throw '-PostCount must be between 1 and 1000.'
+    }
+    if ($Clean) {
+        throw 'Cannot combine -Clean with -PostCount.'
+    }
+}
+
 $seedScript = Join-Path $PSScriptRoot 'seed.php'
 & docker cp $seedScript "$($container):/tmp/seed.php"
 if ($LASTEXITCODE -ne 0) {
@@ -47,6 +57,9 @@ if ($LASTEXITCODE -ne 0) {
 $phpArguments = @($container, 'php', '/tmp/seed.php')
 if ($Clean) {
     $phpArguments += '--clean'
+}
+elseif ($PostCount -gt 0) {
+    $phpArguments += "--posts=$PostCount"
 }
 
 & docker exec @phpArguments

@@ -12,9 +12,15 @@
 	position: sticky;
 	top: $headerGap;
 	width: inherit;
-	transition: top 0.2s;
+	max-height: calc(100vh - $headerGap * 2);
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	transition:
+		top 0.2s,
+		max-height 0.2s;
 	&.heighten {
 		top: $headerH + $headerGap;
+		max-height: calc(100vh - $headerH - $headerGap * 2);
 	}
 }
 

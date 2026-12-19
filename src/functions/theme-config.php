@@ -100,6 +100,26 @@ function themeConfig($form)
     $form->setAttribute('class', 'jj-theme-config');
     $form->setAttribute('data-jj-theme-config', '1');
 
+    // 当前主题版本：以主题根 index.php 文件头的 @version 为准，供前端检查 GitHub Release
+    // SemVer（含预发布/构建后缀，数字标识符禁止前导零）
+    $semverPattern = '/^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:0|[1-9]\d*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/';
+    $themeIndexFile = dirname(__DIR__) . '/index.php';
+    if (!is_file($themeIndexFile) || !is_readable($themeIndexFile)) {
+        error_log('[JJ Theme] 无法读取主题版本文件：' . $themeIndexFile);
+    } else {
+        $themeHeader = file_get_contents($themeIndexFile);
+        if (!is_string($themeHeader) || $themeHeader === '') {
+            error_log('[JJ Theme] 主题版本文件内容为空或读取失败：' . $themeIndexFile);
+        } elseif (
+            preg_match('/@version\s+([^\s*]+)/', $themeHeader, $matches)
+            && preg_match($semverPattern, $matches[1])
+        ) {
+            $form->setAttribute('data-jj-theme-version', $matches[1]);
+        } else {
+            error_log('[JJ Theme] 主题版本文件缺少有效的 @version 声明：' . $themeIndexFile);
+        }
+    }
+
     // head标签底部插入代码
     $headInsertCode = new \Typecho\Widget\Helper\Form\Element\Textarea(
         'headInsertCode',
@@ -149,43 +169,24 @@ function themeConfig($form)
     );
     $form->addInput($stickyCidTag);
 
-    // 首页右侧推荐文章cid列表
+    // 首页及文章页共用右侧推荐文章cid列表
     $homeRecommendedArticleCidList = new \Typecho\Widget\Helper\Form\Element\Text(
         'homeRecommendedArticleCidList',
         null,
         '',
-        _t('首页右侧推荐文章cid列表'),
-        _t('用英文逗号分隔文章cid，最多取前3篇，重复或无效cid自动忽略；仅支持文章类型cid，文章需配置自定义字段 thumb 作为缩略图')
+        _t('首页及文章页推荐文章cid列表'),
+        _t('首页与文章详情页共用该配置，用英文逗号分隔文章cid，最多取前3篇，重复或无效cid自动忽略；仅支持文章类型cid，文章页会自动过滤当前文章')
     );
     $form->addInput($homeRecommendedArticleCidList);
-    // 首页右侧推荐文章tag
+    // 首页及文章页共用右侧推荐文章tag
     $homeRecommendedArticleTag = new \Typecho\Widget\Helper\Form\Element\Text(
         'homeRecommendedArticleTag',
         null,
         '推荐',
-        _t('首页右侧推荐文章tag文字'),
-        _t('推荐2个文字')
+        _t('首页及文章页推荐文章标签'),
+        _t('首页与文章详情页共用，推荐2个文字')
     );
     $form->addInput($homeRecommendedArticleTag);
-
-    // 文章详情页右侧推荐文章cid
-    $articleRecommendedArticleCid = new \Typecho\Widget\Helper\Form\Element\Text(
-        'articleRecommendedArticleCid',
-        null,
-        '',
-        _t('文章详情页右侧推荐文章cid'),
-        _t('只能填写一个文章cid，务必配置好文章自定义缩略图字段！！！')
-    );
-    $form->addInput($articleRecommendedArticleCid);
-    // 文章详情页右侧推荐文章tag
-    $articleRecommendedArticleTag = new \Typecho\Widget\Helper\Form\Element\Text(
-        'articleRecommendedArticleTag',
-        null,
-        '推荐',
-        _t('文章详情页右侧推荐文章tag文字'),
-        _t('推荐2个文字')
-    );
-    $form->addInput($articleRecommendedArticleTag);
 
     $defaultMarkdownTheme = new \Typecho\Widget\Helper\Form\Element\Select(
         'defaultMarkdownTheme',
@@ -330,6 +331,33 @@ function themeConfig($form)
     );
     $form->addInput($seoShareImage);
 
+    $seoShareImageWidth = new \Typecho\Widget\Helper\Form\Element\Text(
+        'seoShareImageWidth',
+        null,
+        '',
+        _t('默认分享图宽度'),
+        _t('像素正整数，例如 1200；留空则不输出图片尺寸')
+    );
+    $form->addInput($seoShareImageWidth);
+
+    $seoShareImageHeight = new \Typecho\Widget\Helper\Form\Element\Text(
+        'seoShareImageHeight',
+        null,
+        '',
+        _t('默认分享图高度'),
+        _t('像素正整数，例如 630；留空则不输出图片尺寸')
+    );
+    $form->addInput($seoShareImageHeight);
+
+    $seoLanguage = new \Typecho\Widget\Helper\Form\Element\Text(
+        'seoLanguage',
+        null,
+        'zh-CN',
+        _t('页面语言'),
+        _t('用于 html lang 与结构化数据 inLanguage，例如 zh-CN、en-US；留空或格式非法时回退 zh-CN')
+    );
+    $form->addInput($seoLanguage);
+
     $seoOrgName = new \Typecho\Widget\Helper\Form\Element\Text(
         'seoOrgName',
         null,
@@ -357,6 +385,78 @@ function themeConfig($form)
         _t('需为与站点同源的绝对 http(s) 地址，留空则结构化数据不输出 logo')
     );
     $form->addInput($seoOrgLogo);
+
+    $seoOrgLogoWidth = new \Typecho\Widget\Helper\Form\Element\Text(
+        'seoOrgLogoWidth',
+        null,
+        '',
+        _t('Logo 宽度'),
+        _t('像素正整数，留空则不输出图片尺寸')
+    );
+    $form->addInput($seoOrgLogoWidth);
+
+    $seoOrgLogoHeight = new \Typecho\Widget\Helper\Form\Element\Text(
+        'seoOrgLogoHeight',
+        null,
+        '',
+        _t('Logo 高度'),
+        _t('像素正整数，留空则不输出图片尺寸')
+    );
+    $form->addInput($seoOrgLogoHeight);
+
+    $seoOrgSameAs = new \Typecho\Widget\Helper\Form\Element\Textarea(
+        'seoOrgSameAs',
+        null,
+        '',
+        _t('站点/组织官方主页'),
+        _t('每行一个 http(s) 地址，用于结构化数据 sameAs；非法协议地址会被忽略')
+    );
+    $form->addInput($seoOrgSameAs);
+
+    $seoAuthorName = new \Typecho\Widget\Helper\Form\Element\Text(
+        'seoAuthorName',
+        null,
+        '',
+        _t('作者公开名称'),
+        _t('留空使用文章作者昵称；填写后用于作者归档页与结构化数据')
+    );
+    $form->addInput($seoAuthorName);
+
+    $seoAuthorUrl = new \Typecho\Widget\Helper\Form\Element\Text(
+        'seoAuthorUrl',
+        null,
+        '',
+        _t('作者公开主页 URL'),
+        _t('需为 http(s):// 开头的绝对地址，留空则使用作者归档页地址')
+    );
+    $form->addInput($seoAuthorUrl);
+
+    $seoAuthorAvatar = new \Typecho\Widget\Helper\Form\Element\Text(
+        'seoAuthorAvatar',
+        null,
+        '',
+        _t('作者头像 URL'),
+        _t('需为 http(s):// 开头的绝对地址，留空则结构化数据不输出作者头像')
+    );
+    $form->addInput($seoAuthorAvatar);
+
+    $seoAuthorBio = new \Typecho\Widget\Helper\Form\Element\Textarea(
+        'seoAuthorBio',
+        null,
+        '',
+        _t('作者简介'),
+        _t('用于结构化数据 Person.description')
+    );
+    $form->addInput($seoAuthorBio);
+
+    $seoAuthorSameAs = new \Typecho\Widget\Helper\Form\Element\Textarea(
+        'seoAuthorSameAs',
+        null,
+        '',
+        _t('作者社交主页'),
+        _t('每行一个 http(s) 地址，用于结构化数据 sameAs；非法协议地址会被忽略')
+    );
+    $form->addInput($seoAuthorSameAs);
 
     $seoJsonLd = new \Typecho\Widget\Helper\Form\Element\Radio(
         'seoJsonLd',
@@ -427,13 +527,39 @@ function themeConfig($form)
         null,
         '',
         _t('自定义 sitemap 地址'),
-        _t('覆盖 robots.txt 中的 Sitemap 地址，留空则使用 AutoSitemap 自动发现的地址')
+        _t('覆盖 robots.txt 中的 Sitemap 地址，留空则使用 AutoSitemap 自动发现的地址；两者都没有时不输出 Sitemap 行')
     );
     $form->addInput($seoSitemapUrl);
 
+    $seoLlms = new \Typecho\Widget\Helper\Form\Element\Radio(
+        'seoLlms',
+        array(
+            'off' => _t('关闭'),
+            'on' => _t('开启'),
+        ),
+        'on',
+        _t('输出 llms.txt'),
+        _t('默认开启，在站点根目录生成 llms.txt（仅收录公开、无密码、可索引内容）；关闭时会移除自动生成的文件，不影响手工维护的文件')
+    );
+    $form->addInput($seoLlms);
+
+    $seoFileRefreshInterval = new \Typecho\Widget\Helper\Form\Element\Select(
+        'seoFileRefreshInterval',
+        array(
+            '3600' => _t('1 小时'),
+            '21600' => _t('6 小时（推荐）'),
+            '43200' => _t('12 小时'),
+            '86400' => _t('24 小时'),
+        ),
+        '21600',
+        _t('robots.txt / llms.txt 刷新间隔'),
+        _t('文件过期后由下一次普通页面访问触发刷新；人工维护的文件不会被覆盖')
+    );
+    $form->addInput($seoFileRefreshInterval);
+
     // 分类化配置页静态资源（非输入项，仅负责输出 link/script 标签）
-    $cssUrl = headEscape(themeResourceUrl('/admin/theme-config.css'));
-    $jsUrl = headEscape(themeResourceUrl('/admin/theme-config.js'));
+    $cssUrl = headEscape(themeVersionedResourceUrl('/admin/theme-config.css'));
+    $jsUrl = headEscape(themeVersionedResourceUrl('/admin/theme-config.js'));
 
     $cssLink = new \Typecho\Widget\Helper\Layout(
         'link',

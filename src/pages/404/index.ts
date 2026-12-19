@@ -5,7 +5,8 @@
  * @LastEditors: mulingyuer
  * @Description: 404
  * @FilePath: \Typecho_Theme_JJ\src\pages\404\index.ts
- * 鎬庝箞鍙兘浼氭湁bug锛侊紒锛? */
+ * 怎么可能会有bug！！！
+ */
 import "@/main";
 import "./style.scss";
 import "@/modules/nav";

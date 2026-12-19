@@ -3,7 +3,7 @@
 }
 ?>
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="<?php echo headEscape(seoLanguage()); ?>">
   <?php $this->need('/modules/notes/notes.php');?>
 <head>
   <?php $this->need('/modules/default-head/default-head.php');?>
@@ -32,8 +32,8 @@
           <?php $this->need('/modules/post/latest-posts/latest-posts.php');?>
           <div class="post-right-sticky">
           <?php $this->need('/modules/post/directory-tree/directory-tree.php');?>
+          <?php $this->need('/modules/recommended-article/recommended-article.php');?>
           <?php $this->need('/modules/post/next-article/next-article.php');?>
-          <?php $this->need('/modules/post/article-detail-recommended/article-detail-recommended.php');?>
           </div>
         </div>
       </div>
@@ -41,6 +41,7 @@
   </main>
   <?php $this->need('/modules/fixed-tool/fixed-tool.php');?>
   <?php $this->need('/modules/post/mobile-directory-tree/mobile-directory-tree.php');?>
+  <?php renderSeoJsonLd($this); ?>
   <?php //body标签底部插入代码 ?>
   <?php $this->options->bodyInsertCode();?>
   <?php //typecho 插件挂接点 ?>

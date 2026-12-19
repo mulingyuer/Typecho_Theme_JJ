@@ -1,10 +1,10 @@
 /*
  * @Author: mulingyuer
  * @Date: 2023-12-21 21:00:27
- * @LastEditTime: 2024-04-01 04:02:52
+ * @LastEditTime: 2026-12-19 19:55:28
  * @LastEditors: mulingyuer
- * @Description: 首页右侧推荐文章
- * @FilePath: /Typecho_Theme_JJ/src/modules/home/recommended-article/index.ts
+ * @Description: 首页与文章详情页共用右侧推荐文章
+ * @FilePath: /Typecho_Theme_JJ/src/modules/recommended-article/index.ts
  * 怎么可能会有bug！！！
  */
 import "./style.scss";
@@ -21,33 +21,28 @@ function isDefaultSrc(img: HTMLImageElement, emptySrc: string): boolean {
 function bindImageError(img: HTMLImageElement) {
 	const emptySrc = img.dataset.emptySrc;
 	if (!emptySrc) return;
-	// 只捕获一次：真实图失败 -> 切到默认图；默认图再失败 -> is-error 隐藏
-	img.addEventListener(
-		"error",
-		() => {
-			if (!isDefaultSrc(img, emptySrc)) {
-				img.src = emptySrc;
-				return;
-			}
-			img.classList.add("is-error");
-		},
-		{ once: true }
-	);
+
+	const handleError = () => {
+		if (!isDefaultSrc(img, emptySrc)) {
+			img.src = emptySrc;
+			return;
+		}
+		img.classList.add("is-error");
+		img.removeEventListener("error", handleError);
+	};
+
+	// 不能用 { once: true }：真实图切到默认图后还需捕获默认图的第二次失败
+	img.addEventListener("error", handleError);
+
+	// JavaScript 启动前图片已失败的兜底，避免漏掉早期错误
+	if (img.complete && img.naturalWidth === 0) {
+		handleError();
+	}
 }
 
 function bindRecommendedArticleImageError() {
 	const imgs = Array.from(document.querySelectorAll<HTMLImageElement>(EMPTY_IMG_SELECTOR));
 	imgs.forEach((img) => {
-		// JavaScript 启动前图片已失败的兜底，避免漏掉早期错误
-		const emptySrc = img.dataset.emptySrc || "";
-		if (img.complete && img.naturalWidth === 0) {
-			if (emptySrc && !isDefaultSrc(img, emptySrc)) {
-				img.src = emptySrc;
-			} else {
-				img.classList.add("is-error");
-			}
-			return;
-		}
 		if (img.getAttribute(ERROR_BOUND_ATTR) === "1") return;
 		img.setAttribute(ERROR_BOUND_ATTR, "1");
 		bindImageError(img);

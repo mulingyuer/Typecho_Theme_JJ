@@ -15,6 +15,60 @@
 	margin-left: 0 !important;
 }
 
+/* 更新提示卡片：仅存在新版本时由 JS 创建，未运行时无任何占位 */
+.jj-theme-config .jj-theme-update {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	margin-bottom: 16px;
+	padding: 12px 16px;
+	background: #f4f8fa;
+	border: 1px solid #c9dce6;
+	border-radius: 4px;
+}
+
+.jj-theme-config .jj-theme-update-content {
+	min-width: 0;
+}
+
+.jj-theme-config .jj-theme-update-title {
+	display: block;
+	font-size: 14px;
+	font-weight: 600;
+	color: #222;
+}
+
+.jj-theme-config .jj-theme-update-description {
+	margin: 4px 0 0;
+	font-size: 13px;
+	line-height: 1.5;
+	color: #555;
+	word-break: break-word;
+}
+
+.jj-theme-config .jj-theme-update-link {
+	flex: 0 0 auto;
+	padding: 7px 14px;
+	background: #467b96;
+	border-radius: 3px;
+	color: #fff;
+	font-size: 13px;
+	line-height: 1.4;
+	text-decoration: none;
+	white-space: nowrap;
+}
+
+.jj-theme-config .jj-theme-update-link:hover {
+	background: #3a6a83;
+	color: #fff;
+}
+
+.jj-theme-config .jj-theme-update-link:focus-visible {
+	outline: 2px solid #467b96;
+	outline-offset: 2px;
+}
+
 .jj-theme-config-enhanced .jj-theme-config-shell {
 	display: grid;
 	grid-template-columns: 220px minmax(0, 1fr);
@@ -137,6 +191,41 @@
 	margin: 0;
 }
 
+/* 导出 / 导入操作区 */
+.jj-theme-config-enhanced .jj-theme-config-transfer {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	margin-bottom: 12px;
+	padding-bottom: 12px;
+	border-bottom: 1px solid #eee;
+}
+
+.jj-theme-config-enhanced .jj-theme-config-transfer .btn {
+	flex: 0 0 auto;
+}
+
+.jj-theme-config-enhanced .jj-theme-config-transfer-status {
+	flex-basis: 100%;
+	margin: 0;
+	font-size: 13px;
+	line-height: 1.5;
+	word-break: break-word;
+}
+
+.jj-theme-config-enhanced .jj-theme-config-transfer-status[data-state="success"] {
+	color: #3a7a4a;
+}
+
+.jj-theme-config-enhanced .jj-theme-config-transfer-status[data-state="warning"] {
+	color: #9a6a00;
+}
+
+.jj-theme-config-enhanced .jj-theme-config-transfer-status[data-state="error"] {
+	color: #b42318;
+}
+
 .jj-theme-config-enhanced .jj-theme-config-actions .btn.primary {
 	min-width: 120px;
 }
@@ -175,6 +264,16 @@
 	.jj-theme-config-enhanced .jj-theme-config-actions {
 		position: static;
 	}
+
+	.jj-theme-config .jj-theme-update {
+		flex-direction: column;
+		align-items: stretch;
+		gap: 10px;
+	}
+
+	.jj-theme-config .jj-theme-update-link {
+		text-align: center;
+	}
 }
 
 @media (max-width: 480px) {
@@ -187,8 +286,16 @@
 		padding: 12px;
 	}
 
+	.jj-theme-config-enhanced .jj-theme-config-transfer .btn {
+		flex: 1 1 auto;
+	}
+
 	.jj-theme-config-enhanced .jj-theme-config-actions .btn.primary {
 		width: 100%;
 		min-width: 0;
+	}
+
+	.jj-theme-config .jj-theme-update {
+		padding: 10px 12px;
 	}
 }

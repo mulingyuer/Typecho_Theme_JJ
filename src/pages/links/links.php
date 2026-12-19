@@ -9,7 +9,7 @@ if ( ! defined('__TYPECHO_ROOT_DIR__')) {
 }
 ?>
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="<?php echo headEscape(seoLanguage()); ?>">
   <?php $this->need('/modules/notes/notes.php');?>
 <head>
   <?php $this->need('/modules/default-head/default-head.php');?>
@@ -34,6 +34,7 @@ if ( ! defined('__TYPECHO_ROOT_DIR__')) {
     </div>
   </main>
   <?php $this->need('/modules/fixed-tool/fixed-tool.php');?>
+  <?php renderSeoJsonLd($this); ?>
   <?php //body标签底部插入代码 ?>
   <?php $this->options->bodyInsertCode();?>
   <?php //typecho 插件挂接点 ?>

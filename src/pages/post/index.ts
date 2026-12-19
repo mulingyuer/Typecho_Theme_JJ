@@ -5,7 +5,8 @@
  * @LastEditors: mulingyuer
  * @Description: post
  * @FilePath: /Typecho_Theme_JJ/src/pages/post/index.ts
- * 鎬庝箞鍙兘浼氭湁bug锛侊紒锛? */
+ * 怎么可能会有bug！！！
+ */
 import "@/main";
 import "./style.scss";
 import "@/modules/article-content";
@@ -20,17 +21,17 @@ import "@/modules/article-tool";
 import "@/modules/post/next-article";
 import "@/modules/post/mobile-directory-tree";
 import emitter from "@/utils/mittEvent";
-import "@/modules/post/article-detail-recommended";
+import "@/modules/recommended-article";
 
 class PostRightSticky {
-	/** 瀹瑰櫒 */
+	/** 容器 */
 	private wrap = document.querySelector(".post-right-sticky");
 
 	constructor() {
 		emitter.on("HEADER_SHOW", this.listenHeaderShow);
 	}
 
-	/** 鐩戝惉header鐨勬樉绀洪殣钘?*/
+	/** 监听header的显示隐藏 */
 	private listenHeaderShow = (status: boolean) => {
 		if (status) {
 			this.wrap?.classList.add("heighten");
